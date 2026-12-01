@@ -142,25 +142,42 @@ export function cutoffText(q: number): string {
  * The Overview's "Peptide FDR" and "Cross-link FDR": OpenNuXL's cutoffs, the peptide PSMs' and the cross-link PSMs';
  * and "Cross-link peptide FDR" when the cross-link PSMs were held to one (below 1).
  */
-export function fdrFacts(m: Pick<ResultModel, 'psmFdr' | 'xlFdr'> & { xlPeptideFdr?: number }): { name: string; value: string; title: string }[] {
+export function fdrFacts(
+  m: Pick<ResultModel, 'psmFdr' | 'xlFdr'> & { xlPeptideFdr?: number },
+  pooled?: NuxlSummary['pooled'],
+): { name: string; value: string; title: string }[] {
   const xlPeptideFdr = m.xlPeptideFdr ?? 1
+  // where the q-values come from: per file (OpenNuXL's), or over all files (the reader's, results/pooled.ts)
+  const scope = pooled ? 'estimated over all files of the search' : 'per file'
   return [
     {
       name: 'Peptide FDR',
       value: cutoffText(m.psmFdr),
-      title: `PSMs without a nucleic acid cross-link count at q ≤ ${formatQ(m.psmFdr)} (OpenNuXL's FDR of the peptide PSMs, by target-decoy competition per file).`,
+      title: `PSMs without a nucleic acid cross-link count at q ≤ ${formatQ(m.psmFdr)} (OpenNuXL's FDR of the peptide PSMs, by target-decoy competition ${scope}).`,
     },
     {
       name: 'Cross-link FDR',
       value: cutoffText(m.xlFdr),
-      title: `Cross-link PSMs count at q ≤ ${formatQ(m.xlFdr)} (OpenNuXL's FDR of the cross-links, estimated per file and per FDR group).`,
+      title: `Cross-link PSMs count at q ≤ ${formatQ(m.xlFdr)} (OpenNuXL's FDR of the cross-links, ${scope} and per FDR group).`,
     },
     ...(xlPeptideFdr < 1
       ? [
           {
             name: 'Cross-link peptide FDR',
             value: cutoffText(xlPeptideFdr),
-            title: `Cross-link PSMs count only with a peptide-level q-value below ${formatQ(xlPeptideFdr)} (OpenNuXL's FDR of the cross-linked peptides, per file and per FDR group).`,
+            title: `Cross-link PSMs count only with a peptide-level q-value below ${formatQ(xlPeptideFdr)} (OpenNuXL's FDR of the cross-linked peptides, ${scope} and per FDR group).`,
+          },
+        ]
+      : []),
+    ...(pooled
+      ? [
+          {
+            name: 'FDR estimated',
+            value: `over all ${pooled.runs} files`,
+            title:
+              `The q-values of the PSMs and of their peptides were estimated once over the top hits of all ${pooled.runs} files, ` +
+              `targets and decoys, on ${pooled.score === 'pep' ? "Percolator's PEP (every file was rescored)" : "NuXL's score"}` +
+              `${pooled.shortGroup ? ', the short cross-links in an FDR group of their own' : ''}. A peptide is held to the FDR of the search, not of one file.`,
           },
         ]
       : []),

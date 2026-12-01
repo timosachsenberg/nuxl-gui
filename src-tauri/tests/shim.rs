@@ -1745,6 +1745,8 @@ fn a_search_ends_with_done_its_outputs_recorded_and_the_partial_folder_becomes_t
     let mut expected = json!({
         "input": 0,
         "all": format!("nuxl/{stem}.idXML"),
+        // (every PSM after Percolator, for the FDR over all files)
+        "rescored": format!("nuxl/{stem}_perc.idXML"),
         "xls": format!("nuxl/{stem}_perc_1.0000_XLs.idXML"),
         "peptides": format!("nuxl/{stem}_perc_0.0000_peptides.idXML"),
         "proteins": format!("nuxl/{stem}_perc_proteins0.0100_XLs.tsv"),
@@ -1757,7 +1759,9 @@ fn a_search_ends_with_done_its_outputs_recorded_and_the_partial_folder_becomes_t
         "fdr": { "peptide": 0.01, "xl": 0.01, "xlPeptide": 1.0 },
     });
     assert_eq!(outputs, expected);
-    for key in ["all", "xls", "peptides", "proteins", "report", "mz"] {
+    for key in [
+        "all", "rescored", "xls", "peptides", "proteins", "report", "mz",
+    ] {
         assert!(
             folder.join(outputs[key].as_str().unwrap()).is_file(),
             "{key}"

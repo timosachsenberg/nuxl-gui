@@ -171,6 +171,8 @@ export async function startSearch(): Promise<void> {
       peptideFdr,
       xlFdr,
       xlPeptideFdr,
+      // (the reader's, not the shim's: results/pooled.ts)
+      ...(values.pooledFdr === true ? { pooledFdr: true } : {}),
     },
   }, keepsOpenResult)
   if (id !== null) showFinished(id)
@@ -204,6 +206,7 @@ export function searchAgain(
       peptideFdr?: number
       xlFdr?: number
       xlPeptideFdr?: number
+      pooledFdr?: boolean
     }
   },
   changes: Record<string, unknown> = {},
@@ -214,7 +217,7 @@ export function searchAgain(
   for (const k of ['peptideFdr', 'xlFdr'] as const) if (typeof s[k] === 'number') fdrs[k] = s[k]
   // the cross-links' peptide-level FDR: 1 (none) is the field's off; a search without it had none
   fdrs.xlPeptideFdr = typeof s.xlPeptideFdr === 'number' && s.xlPeptideFdr < 1 ? s.xlPeptideFdr : 0
-  form.overrides = copyValues({ ...s.parameters, ...fdrs, ...changes })
+  form.overrides = copyValues({ ...s.parameters, ...fdrs, pooledFdr: s.pooledFdr === true, ...changes })
   form.rescore = s.rescore
   form.contaminants = s.contaminants
   navigate({ view: 'search' })

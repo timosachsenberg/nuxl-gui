@@ -227,5 +227,11 @@ describe('the FDRs of the overview', () => {
       'Cross-link peptide FDR',
       '1 % (q ≤ 0.01)',
     ])
+    // over all files: a fact of its own, and the FDRs say so
+    const pooled = fdrFacts({ psmFdr: 0.01, xlFdr: 0.05 }, { runs: 6, score: 'pep', shortGroup: true })
+    expect(pooled.map((f) => [f.name, f.value])[2]).toEqual(['FDR estimated', 'over all 6 files'])
+    expect(pooled[2].title).toMatch(/PEP.*short cross-links/)
+    expect(pooled[1].title).toMatch(/over all files/)
+    expect(fdrFacts({ psmFdr: 0.01, xlFdr: 0.05 })[1].title).toMatch(/per file/)
   })
 })

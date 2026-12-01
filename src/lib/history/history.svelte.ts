@@ -35,6 +35,7 @@ import {
   type HistoryEntry,
   type SearchesLocation,
 } from './history'
+import { readOptionsOf } from '../results/read'
 
 /** What became of the save of a finished search. */
 export type SaveStatus =
@@ -219,7 +220,7 @@ export function saveEnded(search: EndedSearch): Promise<void> {
   return queued(async () => {
     let psms = 0
     try {
-      psms = await psmsOfSearch(backend, search.id)
+      psms = await psmsOfSearch(backend, search.id, readOptionsOf(search.settings))
     } catch {
       // (the record is written all the same; the reader reports a summary that cannot be read)
     }

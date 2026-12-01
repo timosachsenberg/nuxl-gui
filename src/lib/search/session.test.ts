@@ -30,7 +30,7 @@ vi.mock('../desktop', async () => {
     errorText: (e: unknown) => (e instanceof Error ? e.message : String(e)),
   }
 })
-vi.mock('../results/read', () => ({ readSearch: fake.read }))
+vi.mock('../results/read', () => ({ readSearch: fake.read, readOptionsOf: (s?: { pooledFdr?: boolean }) => (s?.pooledFdr ? { pooled: { xlGroups: 'auto' } } : {}) }))
 
 const { SearchFailed } = await import('../desktop')
 const {
@@ -111,7 +111,7 @@ describe('runSearch', () => {
     expect(searchProgress.label).toBe('File 2 of 2 · Post-processing…')
     search.done.resolve({ folder: '/data/searches/17-0' })
     expect(await run).toBe('17-0')
-    expect(fake.read).toHaveBeenCalledWith('files of 17-0')
+    expect(fake.read).toHaveBeenCalledWith('files of 17-0', {}) // (per file: the request has no pooledFdr)
     expect(searchRun.status).toBe('done')
     expect(openResult.current?.id).toBe('17-0')
     expect(openResult.current?.outcome.summary).toBe(result.summary)

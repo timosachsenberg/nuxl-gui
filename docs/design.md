@@ -88,6 +88,7 @@ nothing else the user puts there is ever listed, swept or deleted. The folder ca
     {
       "input": 0,
       "all": "nuxl/<stem>.idXML",
+      "rescored": "nuxl/<stem>_perc.idXML",
       "xls": "nuxl/<stem>_perc_1.0000_XLs.idXML",
       "peptides": "nuxl/<stem>_perc_0.0000_peptides.idXML",
       "proteins": "nuxl/<stem>_perc_proteins0.0100_XLs.tsv",
@@ -100,6 +101,8 @@ nothing else the user puts there is ever listed, swept or deleted. The folder ca
     }
     ```
 
+    `rescored` is every PSM of the run after Percolator, targets and decoys (`<out>_perc.idXML`); `null` without
+    Percolator, and absent in the records of an app before 0.12 (the FDR over all files, §5, then cannot use that run).
     `xls`, `peptides`, `proteins`, `report` are `null` when the file is not there. With `percolator: true` they
     are the `_perc_` files (Percolator ran and its results were written), else the plain ones. `xls` is the file
     of the highest cross-link threshold (`1.0000`: every target cross-link with its q-value; a `0.0000` one is a
@@ -225,6 +228,19 @@ The reading of the spectra is the reader's load, whichever it is: `loading mzML`
   `peptide q-value` < t (NuXLFDR filters on both); a cross-link PSM by its q-value ≤ the cross-link FDR and, at a
   cross-link peptide FDR u < 1, its `peptide q-value` < u (as NuXLFDR at `report:xl_peptidelevel_FDR` u; OpenNuXL
   gives the cross-link PSMs their peptide-level q-value per FDR group). The filters can tighten the PSM q-values, not u;
+- the q-values are OpenNuXL's, per file; with the search setting "FDR estimated: over all files" (`settings.pooledFdr`,
+  the front end's only: the request does not carry it) the reader estimates them once over all finished runs
+  (`pooled.ts`) and puts them in place of the runs' (`psms.qValue`, `psms.xl.peptideQValue`, `psms.xl.fdrGroup`), so
+  that everything that filters by them (tables, key figures, proteins, History's count, the spectral library) is over
+  all files. From every PSM of each run (`rescored`, else `all`: targets and decoys) the top hit of each spectrum, as
+  NuXLFDR splits them: the peptides and the cross-links apart, the short cross-links (at most 9 residues, an adduct of
+  at least 2 nucleotides) a group of their own as the search's `report:xl_fdr_groups` and NuXLFDR's `auto` rule decide
+  over all runs; per group FalseDiscoveryRate's estimator (q-values from D/T; the peptide level from the best hit of
+  each unmodified sequence). The score is one scale: Percolator's PEP when every run was rescored (ties ordered by the
+  run's svm score), else NuXL's score. A search of one run has nothing to pool; one that cannot be pooled (a rescored
+  run without `rescored`) stays per file, with a warning. Per file, a 1 % PSM FDR is 1 % of all PSMs too, but a
+  peptide's is not: a false PSM of any run is a new peptide of one PSM in their union, so the peptide-level q-values
+  are where pooling counts;
 - peptides unique by sequence with modifications and adduct (`tables.peptides.adduct`, `tables.peptides.isXL`);
   a localized cross-link carries its adduct as a modification (`NuXL:U-H3O4P1` in OpenNuXL's sequence) at its site;
 - proteins from the hits' protein references, sequences from the FASTA; no protein FDR (NaN);
@@ -333,7 +349,8 @@ TargetedFileConverter cannot read the bracket names (AASequence takes a bracket 
 
 ## 6. Left out (for now)
 
-PeptDeep; open search; pooled FDR over files; OpenNuXL's `optimize`, `RTpredict` and `pcrecalibration` filters;
+PeptDeep; open search; Percolator trained once over all files (the FDR over all files, §5, pools the runs' own PEPs);
+OpenNuXL's `optimize`, `RTpredict` and `pcrecalibration` filters;
 custom presets files. Inputs: `.mzML.gz` and zipped `.d` folders (`.d.zip`: unpack them first), `.d` folders without
 timsTOF data (Agilent, Waters), Waters `.raw` folders and mzPeak (which OpenNuXL reads, but the app does not take);
 the converted spectra of searches before 0.9 in projects.

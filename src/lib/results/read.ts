@@ -33,7 +33,8 @@ import { numberColumn, readIdXML, textColumn, type IdXML, type IdXMLSearchParame
 import { readSpectrum, spectrumIndex, SpectrumError, type MzmlSpectrum, type ReadRange, type SpectrumIndex } from './mzml'
 import { chunkRange, metadataOfTail, partOfParquet, readLeaf, startZstd, type ParquetFile } from './parquet'
 import type { FileMetaData } from 'hyparquet'
-import { passesPeptideQ } from './model'
+import { passesPeptideQ, withinCutoffs } from './model'
+import { isShortXL, pooledQValues, rankScores, type PooledHit, type XLGroups } from './pooled'
 import { parseOutputs, toSummary, type InputCounts, type NuxlSummary, type RunOutputs } from './summary'
 import type { CrossLinkColumns, PredictedSpectra, ProSEMultiSummary, ResultTables, StoredSpectra } from './types'
 
@@ -254,6 +255,113 @@ function targetHits(part: Part): { identification: number; hit: number }[] {
 }
 
 //------------------------------------------------------------------------------
+// The FDR over all files
+
+/**
+ * How the reader estimates the FDR: per file, as OpenNuXL did (null, the default), or over all files of the search
+ * (`pooled.ts`), the short cross-links in a group of their own as `xlGroups` (the search's `report:xl_fdr_groups`).
+ */
+export interface ReadOptions {
+  pooled?: { xlGroups: XLGroups } | null
+}
+
+/**
+ * The reader's options of a search by its settings (the request's, a record's): over all files when `pooledFdr`, the
+ * short cross-links grouped as its `report:xl_fdr_groups` says (OpenNuXL's default `auto` when the search left it).
+ */
+export function readOptionsOf(settings: { pooledFdr?: boolean; parameters?: Record<string, unknown> } | undefined): ReadOptions {
+  if (settings?.pooledFdr !== true) return {}
+  const groups = settings.parameters?.['report:xl_fdr_groups']
+  return { pooled: { xlGroups: groups === 'on' || groups === 'off' ? groups : 'auto' } }
+}
+
+/** The pooled values of the target top hit of spectrum `spectrum` of run `k`, by `pooledKey`. */
+type PooledRow = { q: number; peptideQ: number; group: string }
+const pooledKey = (k: number, spectrum: string) => `${k}\u0000${spectrum}`
+
+/**
+ * The FDR over all runs (`pooled.ts`) from every PSM of each run, targets and decoys: OpenNuXL's -out (`all`), or after
+ * Percolator its rescored PSMs (`rescored`). Null, with a warning, when there is nothing to pool (fewer than two runs
+ * with results) or a run's PSMs cannot be had (a rescored run of an app before 0.12, which did not record them): the
+ * FDR then stays per file. The runs are read one after the other, each let go once its top hits are taken.
+ */
+async function pooledFdr(
+  files: SearchFiles,
+  inputs: InputRecord[],
+  runs: (RunOutputs | null)[],
+  xlGroups: XLGroups,
+  warnings: string[],
+): Promise<{ rows: Map<string, PooledRow>; info: NonNullable<NuxlSummary['pooled']> } | null> {
+  const finished = runs.map((run, k) => ({ run, k })).filter((r): r is { run: RunOutputs; k: number } => r.run !== null)
+  if (finished.length < 2) return null
+  const source = (run: RunOutputs) => (run.percolator ? run.rescored : run.all)
+  const missing = finished.find(({ run }) => source(run) === null)
+  if (missing) {
+    warnings.push(
+      `The FDR is per file, not over all files: the folder has no record of every PSM of ${inputs[missing.k].name}` +
+        (missing.run.percolator ? ' after Percolator (a search of an app before 0.12).' : '.'),
+    )
+    return null
+  }
+  const everyRescored = finished.every(({ run }) => run.percolator)
+  const hits: PooledHit[] = []
+  const pep: number[] = []
+  const svm: number[] = []
+  const unmodified = new Map<string, { sequence: string }>()
+  const sequenceOf = (openms: string) => {
+    let s = unmodified.get(openms)
+    if (!s) unmodified.set(openms, (s = { sequence: parseOpenmsSequence(openms).sequence }))
+    return s.sequence
+  }
+  for (const { run, k } of finished) {
+    const name = source(run)!
+    const bytes = await folder(files).optional(name)
+    if (!bytes) {
+      warnings.push(`The FDR is per file, not over all files: ${name} is missing.`)
+      return null
+    }
+    await inFile(name, () => {
+      const { identifications: ids, hits: h } = readIdXML(bytes, { hitsPerIdentification: 1 })
+      const decoy = textColumn(h.params, 'target_decoy', h.count)
+      const isXL = numberColumn(h.params, P.isXL, h.count)
+      const adductLength = numberColumn(h.params, P.adductLength, h.count)
+      const nuxlScore = numberColumn(h.params, P.nuxlScore, h.count)
+      const pepOf = h.params.has(P.pep) ? numberColumn(h.params, P.pep, h.count) : numberColumn(h.params, P.pepScore, h.count)
+      for (let i = 0; i < ids.count; i++) {
+        const top = ids.hitOffsets[i]
+        if (top === ids.hitOffsets[i + 1]) continue
+        const sequence = sequenceOf(h.sequence[top])
+        const xl = isXL[top] > 0
+        hits.push({
+          run: k,
+          spectrum: ids.spectrumReference[i],
+          decoy: decoy[top] === 'decoy',
+          isXL: xl,
+          short: isShortXL(xl, sequence.length, Number.isNaN(adductLength[top]) ? 0 : adductLength[top]),
+          sequence,
+          // (NuXL's score: the main score of -out, also kept on a rescored hit)
+          score: Number.isNaN(nuxlScore[top]) ? h.score[top] : nuxlScore[top],
+        })
+        pep.push(pepOf[top])
+        svm.push(h.score[top])
+      }
+    })
+  }
+  // one scale: Percolator's PEP when every run was rescored and every hit has one, else NuXL's score
+  const byPep = everyRescored && hits.length > 0 && pep.every((v) => !Number.isNaN(v))
+  if (byPep) {
+    const ranked = rankScores(Float64Array.from(pep), Float64Array.from(svm))
+    hits.forEach((hit, i) => (hit.score = ranked[i]))
+  }
+  const pooled = pooledQValues(hits, xlGroups)
+  const rows = new Map<string, PooledRow>()
+  hits.forEach((hit, i) => {
+    if (!hit.decoy) rows.set(pooledKey(hit.run, hit.spectrum), { q: pooled.q[i], peptideQ: pooled.peptideQ[i], group: pooled.group[i] })
+  })
+  return { rows, info: { runs: finished.length, score: byPep ? 'pep' : 'nuxl', shortGroup: pooled.shortGroup } }
+}
+
+//------------------------------------------------------------------------------
 // FASTA
 
 interface FastaEntry {
@@ -363,11 +471,12 @@ const P = {
 const none = (s: string) => (s === 'none' || s === '?' || s === '-' ? '' : s)
 
 /** Reads the search folder that `files` serves. */
-export async function readSearch(files: SearchFiles): Promise<SearchResult> {
+export async function readSearch(files: SearchFiles, options: ReadOptions = {}): Promise<SearchResult> {
   const warnings: string[] = []
   const inputs = await readInputs(files)
   const runs = await Promise.all(inputs.map((input) => readOutputs(files, input)))
   const [parts, preset] = await Promise.all([readParts(files, inputs, runs, warnings), readPreset(files)])
+  const pooled = options.pooled ? await pooledFdr(files, inputs, runs, options.pooled.xlGroups, warnings) : null
   const params: IdXMLSearchParameters | undefined = parts.find((p) => p.id.searchParameters.length > 0)?.id.searchParameters[0]
   const decoyString = params?.params.get('PeptideIndexer:decoy_string') || 'DECOY_'
 
@@ -665,6 +774,24 @@ export async function readSearch(files: SearchFiles): Promise<SearchResult> {
     }
   })
 
+  // the FDR over all files: the pooled q-values in place of the runs' (a row the pooled PSMs lack keeps its own)
+  if (pooled) {
+    let unmatched = 0
+    for (let r = 0; r < count; r++) {
+      const row = pooled.rows.get(pooledKey(psmFile[r], nativeId[r]))
+      if (!row) {
+        unmatched++
+        continue
+      }
+      qValue[r] = row.q
+      xl.peptideQValue[r] = row.peptideQ
+      xl.fdrGroup[r] = row.group
+    }
+    if (unmatched > 0) {
+      warnings.push(`${unmatched} PSMs are not among the PSMs the FDR over all files was estimated from; they keep their own file's q-values.`)
+    }
+  }
+
   // the score of a protein: the best score of its PSMs
   for (let k = 0; k < pt.openms.length; k++) {
     for (let r = pt.proteinOffsets[k]; r < pt.proteinOffsets[k + 1]; r++) {
@@ -759,6 +886,7 @@ export async function readSearch(files: SearchFiles): Promise<SearchResult> {
     peptideFdr,
     xlPeptideFdr,
     percolator: runs.map((r) => r?.percolator ?? false),
+    ...(pooled ? { pooled: pooled.info } : {}),
     percolatorScores,
     notes: runs.map((r) => r?.notes ?? []),
     ...(preset !== undefined ? { preset } : {}),
@@ -781,9 +909,20 @@ function proformaOf(sequence: string, mods: Modification[]): string {
 /**
  * The target PSMs of a search within its FDRs (peptides and cross-links of every input), as the summary of
  * `readSearch` counts them, from its runs' filtered files only (History's count of a search whose results are not
- * read yet). Rejects if a file cannot be read, naming it.
+ * read yet); with the FDR over all files (`options.pooled`), from the search as `readSearch` reads it. Rejects if a
+ * file cannot be read, naming it.
  */
-export async function countTargetPsms(files: SearchFiles): Promise<number> {
+export async function countTargetPsms(files: SearchFiles, options: ReadOptions = {}): Promise<number> {
+  // over all files: the pooled q-values need every PSM of every run, so the search is read as the tables read it
+  if (options.pooled) {
+    const { tables, nuxl } = await readSearch(files, options)
+    const ps = tables.psms
+    let n = 0
+    for (let i = 0; i < ps.count; i++) {
+      if (!ps.decoy[i] && withinCutoffs(ps, i, nuxl.peptideFdr, nuxl.xlFdr, nuxl.xlPeptideFdr ?? 1)) n++
+    }
+    return n
+  }
   const warnings: string[] = []
   const inputs = await readInputs(files)
   const runs = await Promise.all(inputs.map((input) => readOutputs(files, input)))

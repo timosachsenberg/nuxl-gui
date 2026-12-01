@@ -41,6 +41,12 @@
   const cores = $derived(machine.cores)
 
   /** The choices of a parameter with their labels. */
+  /** The FDRs per file (OpenNuXL's) or over all files of the search (`pooledFdr`). */
+  const FDR_SCOPES = [
+    { value: 'file', label: 'per file' },
+    { value: 'all', label: 'over all files' },
+  ]
+
   const choices = (name: string) =>
     (form.entry(name)?.validStrings ?? [String(form.value(name))]).map((v) => ({ value: v, label: choiceLabel(name, v) }))
 
@@ -228,7 +234,7 @@
         aria-describedby="fdr-hint"
         bind:value={() => form.value<number>('xlFdr'), (v) => form.setParam('xlFdr', v)} />
       <p id="fdr-hint" class="col-span-2 text-xs text-muted-foreground">
-        Cross-link PSMs and peptide PSMs are each held to their own FDR, file by file.
+        Cross-link PSMs and peptide PSMs are each held to their own FDR, {form.value('pooledFdr') === true ? 'over all files' : 'file by file'}.
       </p>
     </div>
     <div class="grid min-w-0 content-start gap-1">
@@ -310,6 +316,19 @@
             options={choices('report:xl_fdr_groups')}
             onChange={(v) => form.setParam('report:xl_fdr_groups', v)} />
           <p class="text-xs text-muted-foreground">Short peptides with long adducts get an FDR of their own (auto: when they have enough decoys).</p>
+        </div>
+        <!-- the FDRs over all files: the reader's (results/pooled.ts), never sent to the shim -->
+        <div class="grid min-w-0 content-start gap-1">
+          <Label for="fdr-scope" class="text-xs">FDR estimated</Label>
+          <ChoiceSelect
+            id="fdr-scope"
+            value={form.value('pooledFdr') === true ? 'all' : 'file'}
+            options={FDR_SCOPES}
+            onChange={(v) => form.setParam('pooledFdr', v === 'all')} />
+          <p class="text-xs text-muted-foreground">
+            Over all files, a peptide is held to the FDR of the whole search: peptides of a single PSM compete with the
+            decoys of every file.
+          </p>
         </div>
         <!-- the request's xlPeptideFdr (0 here, off: 1 there) -->
         <div class="col-span-2 grid min-w-0 content-start gap-1">

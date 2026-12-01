@@ -30,6 +30,11 @@ export const SEARCH_SETTINGS = {
    * `report:xl_peptidelevel_FDR` default).
    */
   xlPeptideFdr: 0,
+  /**
+   * The FDRs estimated over all files of the search (results/pooled.ts) instead of per file, as OpenNuXL estimates
+   * them; the shim never gets it (the reader pools the runs' PSMs).
+   */
+  pooledFdr: false,
 } as const
 
 export type SearchSettingName = keyof typeof SEARCH_SETTINGS

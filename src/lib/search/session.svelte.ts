@@ -14,7 +14,7 @@ import {
   type SearchProgress,
   type SearchRequest,
 } from '../desktop'
-import { readSearch, type SearchResult } from '../results/read'
+import { readOptionsOf, readSearch, type SearchResult } from '../results/read'
 import { releaseResultsView } from '../results/view.svelte'
 import { describeFailure, type Failure } from './failure'
 
@@ -58,6 +58,8 @@ export type OpenResult = {
      * records of searches made before it existed: none.
      */
     xlPeptideFdr?: number
+    /** The FDRs were estimated over all files (results/pooled.ts); missing: per file, as OpenNuXL estimated them. */
+    pooledFdr?: boolean
   }
 }
 
@@ -360,7 +362,7 @@ export async function runSearch(
     await Promise.allSettled([...endedListeners].map(async (listener) => listener(ended)))
     let result: SearchResult
     try {
-      result = await readSearch(searchFiles(started.searchId))
+      result = await readSearch(searchFiles(started.searchId), readOptionsOf(meta.settings))
     } catch (e) {
       // the search stays in History, where it can be opened again (SearchError offers it)
       fail({ context: 'While reading the results', summary: errorText(e), detail: null, searchId: started.searchId })

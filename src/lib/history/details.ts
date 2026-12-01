@@ -62,6 +62,8 @@ export function entryFacts(entry: HistoryEntry, presetName: (id: string) => stri
   const peptideFdr = typeof settings.peptideFdr === 'number' ? settings.peptideFdr : entry.psmFdr
   if (peptideFdr !== null) facts.push({ key: 'peptideFdr', text: fdr('peptide', peptideFdr) })
   if (typeof settings.xlFdr === 'number') facts.push({ key: 'xlFdr', text: fdr('XL', settings.xlFdr) })
+  // the FDRs over all files (missing: per file, as OpenNuXL estimates them)
+  if (settings.pooledFdr === true) facts.push({ key: 'pooledFdr', text: 'FDR over all files' })
   // the cross-links' peptide-level FDR: only when it filters (missing and 1 are none)
   if (typeof settings.xlPeptideFdr === 'number' && settings.xlPeptideFdr < 1) {
     facts.push({ key: 'xlPeptideFdr', text: `XL peptide FDR ${formatPercent(settings.xlPeptideFdr)}` })
