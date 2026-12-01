@@ -21,7 +21,7 @@
 
 import { strToU8, unzipSync } from 'fflate'
 import type { DesignResolution } from '../design/model'
-import { countTargetPsms, readSearch, type ByteRange, type SearchFiles } from '../results/read'
+import { countTargetPsms, readOptionsOf, readSearch, type ByteRange, type ReadOptions, type SearchFiles } from '../results/read'
 import type { ResultTables } from '../results/types'
 import { withinCutoffs } from '../results/model'
 import { formatBytes } from '../format/bytes'
@@ -69,6 +69,8 @@ export type SearchRecord = {
     xlFdr: number
     /** The peptide-level FDR of the cross-link PSMs (a fraction; 1: none). Missing in older records: none. */
     xlPeptideFdr?: number
+    /** The FDRs were estimated over all files (results/pooled.ts). Missing: per file. */
+    pooledFdr?: boolean
   }
   /** Target PSMs within the search's FDRs (peptides and cross-links): the key figure of the list. */
   psms: number
@@ -221,6 +223,7 @@ export function endedRecordOf(search: EndedSearch, name: string, toolVersion: st
       peptideFdr: s.peptideFdr,
       xlFdr: s.xlFdr,
       ...(s.xlPeptideFdr !== undefined ? { xlPeptideFdr: s.xlPeptideFdr } : {}),
+      ...(s.pooledFdr === true ? { pooledFdr: true } : {}),
     },
     psms,
     psmFdr: search.psmFdr,
@@ -233,8 +236,8 @@ export function endedRecordOf(search: EndedSearch, name: string, toolVersion: st
  * The target PSMs of a search within its FDRs, from its runs' filtered files (read.ts `countTargetPsms`). Rejects if
  * a file cannot be read, naming it.
  */
-export async function psmsOfSearch(backend: HistoryBackend, id: string): Promise<number> {
-  return countTargetPsms(folderFiles(backend, id))
+export async function psmsOfSearch(backend: HistoryBackend, id: string, options: ReadOptions = {}): Promise<number> {
+  return countTargetPsms(folderFiles(backend, id), options)
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -279,6 +282,7 @@ export function parseRecord(text: string, kind: 'project' | 'search' = 'search')
   if (xlPeptide !== undefined && (typeof xlPeptide !== 'number' || !(xlPeptide > 0 && xlPeptide <= 1))) {
     throw bad('settings.xlPeptideFdr is not a fraction')
   }
+  if (settings.pooledFdr !== undefined && typeof settings.pooledFdr !== 'boolean') throw bad('settings.pooledFdr is not true or false')
   delete settings.peptdeep
   return value as unknown as SearchRecord
 }
@@ -302,6 +306,7 @@ export function resultFromRecord(record: SearchRecord, outcome: OpenResult['outc
       peptideFdr: s.peptideFdr,
       xlFdr: s.xlFdr,
       ...(s.xlPeptideFdr !== undefined ? { xlPeptideFdr: s.xlPeptideFdr } : {}),
+      ...(s.pooledFdr === true ? { pooledFdr: true } : {}),
     },
   }
 }
@@ -350,7 +355,7 @@ export async function openSearch(
     throw new ProjectError(`${RECORD_FILE} cannot be read (${(e as Error)?.message ?? e}).`)
   }
   const record = parseRecord(text)
-  const read = await readSearch(folderFiles(backend, id))
+  const read = await readSearch(folderFiles(backend, id), readOptionsOf(record.settings))
   // a search saved before its results could be read (or by an older version) gets its proteins.fasta now;
   // a failure leaves it as it was (it opens with its database, and the next open tries again)
   if (!read.proteinsSaved && record.imported !== true) {

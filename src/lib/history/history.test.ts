@@ -124,6 +124,14 @@ describe('the record', () => {
     expect('xlPeptideFdr' in older.settings).toBe(false)
   })
 
+  test('keeps the FDR over all files, and leaves it out of a search per file', () => {
+    const pooled = recordOf({ ...result, settings: { ...result.settings, pooledFdr: true } }, 'XL', '3.6.0')
+    expect(pooled.settings.pooledFdr).toBe(true)
+    expect(parseRecord(JSON.stringify(pooled)).settings.pooledFdr).toBe(true)
+    expect(resultFromRecord(pooled, result.outcome).settings.pooledFdr).toBe(true)
+    expect('pooledFdr' in recordOf(result, 'XL', '3.6.0').settings).toBe(false)
+  })
+
   test('a record that is incomplete or of another kind is refused with a message', () => {
     const good = JSON.parse(JSON.stringify(recordOf(result, 'x', '1')))
     const refuse = (change: (r: Record<string, unknown>) => void, message: RegExp) => {
@@ -141,6 +149,7 @@ describe('the record', () => {
     refuse((r) => ((r.settings as Record<string, unknown>).xlFdr = 'x'), /settings.xlFdr is not a fraction/)
     refuse((r) => ((r.settings as Record<string, unknown>).peptideFdr = 0), /settings.peptideFdr is not a fraction/)
     refuse((r) => ((r.settings as Record<string, unknown>).xlPeptideFdr = 0), /settings.xlPeptideFdr is not a fraction/)
+    refuse((r) => ((r.settings as Record<string, unknown>).pooledFdr = 'yes'), /settings.pooledFdr is not true or false/)
     refuse((r) => delete r.name, /name is missing/)
   })
 

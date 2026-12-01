@@ -64,6 +64,9 @@ describe('History details', () => {
     expect(off.some((t) => t.startsWith('XL peptide FDR'))).toBe(false)
     const on = entryFacts(entry('5-0', 'x', { settings: { ...settings, xlPeptideFdr: 0.05 } })).map((f) => f.text)
     expect(on).toEqual(expect.arrayContaining(['XL FDR 1 %', 'XL peptide FDR 5 %']))
+    // the FDRs over all files: a fact; per file (OpenNuXL's) is none
+    expect(plain).not.toContain('FDR over all files')
+    expect(entryFacts(entry('6-0', 'x', { settings: { ...settings, pooledFdr: true } })).map((f) => f.text)).toContain('FDR over all files')
   })
 
   it('tells searches of one name apart by what differs, and shows the database of every search', () => {

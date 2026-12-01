@@ -15,6 +15,11 @@ export interface RunOutputs {
   peptides: string | null
   proteins: string | null
   report: string | null
+  /**
+   * every PSM of the run after Percolator, targets and decoys (`<stem>_perc.idXML`); null without Percolator, and in
+   * the records of an app before 0.12 (the FDR over all files then cannot use a rescored run)
+   */
+  rescored: string | null
   /** Percolator rescored the run, and the files are its (`_perc_`) */
   percolator: boolean
   /** OpenNuXL's warnings worth showing (e.g. that it skipped Percolator) */
@@ -64,6 +69,7 @@ export function parseOutputs(json: string): RunOutputs {
     peptides: text(r.peptides),
     proteins: text(r.proteins),
     report: text(r.report),
+    rescored: text(r.rescored),
     percolator: r.percolator === true,
     notes: Array.isArray(r.notes) ? r.notes.filter((n): n is string => typeof n === 'string') : [],
     seconds: typeof r.seconds === 'number' ? r.seconds : NaN,
@@ -104,6 +110,12 @@ export interface NuxlSummary {
   xlPeptideFdr?: number
   /** per input file: Percolator rescored its run */
   percolator: boolean[]
+  /**
+   * The FDR was estimated over all files (read.ts `pooledFdr`): of how many runs, on which score (Percolator's PEP,
+   * every run rescored, else NuXL's score), and whether the short cross-links were a group of their own. Missing: per
+   * file, as OpenNuXL estimated it.
+   */
+  pooled?: { runs: number; score: 'pep' | 'nuxl'; shortGroup: boolean }
   /**
    * `psms.score` is Percolator's (svm_score): every run was rescored. Else it is NuXL's (NuXL:score) for every PSM,
    * so that the scores of a search where Percolator rescored only some runs are on one scale. Missing: as `percolator`

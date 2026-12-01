@@ -154,6 +154,10 @@ pub struct InputOutputs {
     pub input: usize,
     /// `-out`: every PSM, targets and decoys, before any FDR filter.
     pub all: Option<String>,
+    /// After Percolator, `<out>_perc.idXML`: every PSM, targets and decoys, rescored (its `svm_score` and PEP), before
+    /// any FDR filter; null without Percolator. The reader pools the FDR of the runs from these (and from `all` of a
+    /// run without Percolator).
+    pub rescored: Option<String>,
     /// The cross-link PSMs of the highest threshold (`1.0000`: every target cross-link with its q-value).
     pub xls: Option<String>,
     /// The peptide PSMs (`<q>` 0: unfiltered).
@@ -1525,8 +1529,9 @@ fn with_threshold<'a>(names: &'a [String], head: &str, tail: &str) -> Vec<(f64, 
 /// The outputs of the input of stem `stem` among the files `names` of `nuxl/` (design §2): the derived files are
 /// OpenNuXL's names after `-out` without `.idXML` and `_` (NuXLFDR.cpp: `<out>_<q>_peptides.idXML`,
 /// `<out>_<q>_XLs.idXML`, `<out>_proteins<q>_XLs.tsv`), after Percolator with `_perc_` (and the report
-/// `<out_tsv>_perc.tsv`). Percolator's are taken when there are any of its cross-link files.
-fn find_outputs(names: &[String], stem: &str) -> (bool, [Option<String>; 5]) {
+/// `<out_tsv>_perc.tsv`). Percolator's are taken when there are any of its cross-link files; then `rescored` is
+/// `<out>_perc.idXML`, every PSM after Percolator.
+fn find_outputs(names: &[String], stem: &str) -> (bool, [Option<String>; 6]) {
     let path = |name: &str| format!("{OUTPUT_DIR}/{name}");
     let has = |name: String| names.contains(&name).then(|| path(&name));
     let plain = format!("{stem}_");
@@ -1562,7 +1567,12 @@ fn find_outputs(names: &[String], stem: &str) -> (bool, [Option<String>; 5]) {
         has(format!("{stem}.tsv"))
     };
     let all = has(format!("{stem}.idXML"));
-    (percolator, [all, xls, peptides, proteins, report])
+    let rescored = if percolator {
+        has(format!("{stem}_perc.idXML"))
+    } else {
+        None
+    };
+    (percolator, [all, xls, peptides, proteins, report, rescored])
 }
 
 /// Writes `nuxl/<stem>.outputs.json` of input `index` in the search folder `dir`, from what its run left in
@@ -1582,10 +1592,12 @@ fn record_outputs(
         .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();
-    let (percolator, [all, xls, peptides, proteins, report]) = find_outputs(&names, &record.stem);
+    let (percolator, [all, xls, peptides, proteins, report, rescored]) =
+        find_outputs(&names, &record.stem);
     let outputs = InputOutputs {
         input: record.index,
         all,
+        rescored,
         xls,
         peptides,
         proteins,
@@ -2101,9 +2113,11 @@ mod output_tests {
             "11__a_1.0000_XLs.idXML",
             "1__a.outputs.json",
         ]);
-        let (percolator, [all, xls, peptides, proteins, report]) = find_outputs(&plain, "1__a");
+        let (percolator, [all, xls, peptides, proteins, report, rescored]) =
+            find_outputs(&plain, "1__a");
         assert!(!percolator);
         assert_eq!(all.as_deref(), Some("nuxl/1__a.idXML"));
+        assert_eq!(rescored, None);
         assert_eq!(
             xls.as_deref(),
             Some("nuxl/1__a_1.0000_XLs.idXML"),
@@ -2128,9 +2142,11 @@ mod output_tests {
             "1__a_perc_proteins0.0500_XLs.tsv",
             "1__a.weights",
         ]));
-        let (percolator, [all, xls, peptides, proteins, report]) = find_outputs(&rescored, "1__a");
+        let (percolator, [all, xls, peptides, proteins, report, perc]) =
+            find_outputs(&rescored, "1__a");
         assert!(percolator);
         assert_eq!(all.as_deref(), Some("nuxl/1__a.idXML"));
+        assert_eq!(perc.as_deref(), Some("nuxl/1__a_perc.idXML"));
         assert_eq!(xls.as_deref(), Some("nuxl/1__a_perc_1.0000_XLs.idXML"));
         assert_eq!(
             peptides.as_deref(),
@@ -2163,7 +2179,7 @@ mod output_tests {
             "1__a_proteins0.0000_XLs.tsv",
         ];
         for order in [files.to_vec(), files.iter().rev().copied().collect()] {
-            let (_, [_, xls, peptides, proteins, _]) = find_outputs(&names(&order), "1__a");
+            let (_, [_, xls, peptides, proteins, _, _]) = find_outputs(&names(&order), "1__a");
             assert_eq!(
                 xls.as_deref(),
                 Some("nuxl/1__a_1.0000_XLs.idXML"),

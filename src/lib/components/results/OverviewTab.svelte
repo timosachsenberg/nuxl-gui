@@ -74,7 +74,7 @@
       value: length === 0 ? 'none (peptides only)' : `up to ${length} ${length === 1 ? 'nucleotide' : 'nucleotides'} · ${scoring} scoring`,
       title: `Longest nucleotide adduct (NuXL:length ${length}); scoring ${scoring} (fast: total loss only, slow: all losses)`,
     },
-    ...fdrFacts(m),
+    ...fdrFacts(m, result.outcome.nuxl?.pooled),
     { name: 'Mass tolerance', value: `precursor ${tolerance('precursor')} · fragment ${tolerance('fragment')}` },
     { name: 'Enzyme', value: `${param('peptide:enzyme')} · ${param('peptide:missed_cleavages')} missed cleavages` },
     { name: 'Fixed modifications', value: settings.fixedMods.length > 0 ? settings.fixedMods.join(', ') : 'none' },

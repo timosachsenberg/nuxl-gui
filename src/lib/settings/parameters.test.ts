@@ -103,8 +103,8 @@ describe('parameters', () => {
   })
 
   it('has the FDRs of 1 % as the search\'s own settings', () => {
-    expect(SEARCH_SETTINGS).toEqual({ peptideFdr: 0.01, xlFdr: 0.01, xlPeptideFdr: 0 })
-    expect(SEARCH_SETTING_NAMES).toEqual(['peptideFdr', 'xlFdr', 'xlPeptideFdr'])
+    expect(SEARCH_SETTINGS).toEqual({ peptideFdr: 0.01, xlFdr: 0.01, xlPeptideFdr: 0, pooledFdr: false })
+    expect(SEARCH_SETTING_NAMES).toEqual(['peptideFdr', 'xlFdr', 'xlPeptideFdr', 'pooledFdr'])
   })
 })
 
