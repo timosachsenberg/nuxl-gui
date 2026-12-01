@@ -78,7 +78,7 @@ describe('the search request', () => {
       files: [{ id: form.files[0].id, path: '/runs/run.mzML' }],
       database: '/db/proteins.fasta',
       contaminants: true,
-      settings: { parameters: { 'NuXL:presets': 'RNA-UV (U)' }, rescore: true, threads: 0, peptideFdr: 0.01, xlFdr: 0.01 },
+      settings: { parameters: { 'NuXL:presets': 'RNA-UV (U)' }, rescore: true, threads: 0, peptideFdr: 0.01, xlFdr: 0.01, xlPeptideFdr: 1 },
     })
     // the result's cutoffs: the peptide PSMs' FDR, no protein FDR; the record keeps both FDRs
     expect(vi.mocked(runSearch).mock.calls.at(-1)![1]).toMatchObject({
@@ -101,6 +101,7 @@ describe('the search request', () => {
       threads: 0,
       peptideFdr: 0.01,
       xlFdr: 0.01,
+      xlPeptideFdr: 1,
     })
     expect(r.database).toBe('/app/resources/example/OpenNuXL_1_input.fasta')
     expect(searchPlan.line).toBe('1 file · 5 proteins + 116 cRAP + decoys')
@@ -136,6 +137,7 @@ describe('the search request', () => {
     form.setParam('peptide:clip_nterm_methionine', 'false')
     form.setParam('peptideFdr', 0.05)
     form.setParam('xlFdr', 0.1)
+    form.setParam('xlPeptideFdr', 0.02)
     // back to a default: not sent
     form.setParam('fragment:mass_tolerance', 20)
     const r = searchRequest()!
@@ -148,7 +150,10 @@ describe('the search request', () => {
       'precursor:isotopes': [0, 1],
       'peptide:clip_nterm_methionine': 'false',
     })
-    expect(r.settings).toMatchObject({ peptideFdr: 0.05, xlFdr: 0.1 })
+    expect(r.settings).toMatchObject({ peptideFdr: 0.05, xlFdr: 0.1, xlPeptideFdr: 0.02 })
+    // the cross-links' peptide-level FDR off (the field's 0): the request's 1, no cutoff
+    form.setParam('xlPeptideFdr', 0)
+    expect(searchRequest()!.settings.xlPeptideFdr).toBe(1)
     for (const name of Object.keys(r.settings.parameters)) expect(allowlist.has(name), name).toBe(true)
     // a name OpenNuXL does not have (a preset of another version) is not sent
     form.setParam('FDR:PSM', 0.02)
@@ -255,6 +260,11 @@ describe('the footer', () => {
     form.setParam('xlFdr', 0)
     expect(searchPlan.problem).toBe('Set a cross-link FDR above 0 %.')
     form.setParam('xlFdr', 0.01)
+    // the cross-links' peptide-level FDR can be off (0), not negative
+    form.setParam('xlPeptideFdr', -0.01)
+    expect(searchPlan.problem).toBe('Set a cross-link peptide FDR, or turn it off.')
+    form.setParam('xlPeptideFdr', 0)
+    expect(searchPlan.problem).toBeNull()
     // a value outside the form's bounds (a preset may hold one)
     form.setParam('NuXL:length', 6)
     expect(searchPlan.problem).toBe('NuXL:length is 6; the search takes 0 to 4.')

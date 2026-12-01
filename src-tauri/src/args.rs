@@ -45,6 +45,16 @@ pub struct SearchSettings {
     /// The FDR of the cross-link PSMs (a fraction in (0, 1]): the results view filters at it; OpenNuXL writes its
     /// protein report at it when it is at most [`MAX_PROTEIN_REPORT_FDR`].
     pub xl_fdr: f64,
+    /// The peptide-level FDR of the cross-link PSMs (a fraction in (0, 1]; 1, the default: none): the results view
+    /// keeps a cross-link PSM only if its peptide-level q-value (`peptide q-value`) is below it, as OpenNuXL's
+    /// `report:xl_peptidelevel_FDR` does; OpenNuXL applies it to its protein report only.
+    #[serde(default = "no_fdr")]
+    pub xl_peptide_fdr: f64,
+}
+
+/// A cutoff that filters nothing (q ≤ 1): the default of the optional ones.
+fn no_fdr() -> f64 {
+    1.0
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -754,7 +764,7 @@ fn parameter_args(name: &str, kind: Kind, value: &Value) -> Result<Vec<OsString>
     })
 }
 
-/// A cutoff of the request (`peptideFdr`, `xlFdr`): a fraction above 0, at most 1.
+/// A cutoff of the request (`peptideFdr`, `xlFdr`, `xlPeptideFdr`): a fraction above 0, at most 1.
 fn check_fdr(name: &str, value: f64) -> Result<(), String> {
     if !(value.is_finite() && value > 0.0 && value <= 1.0) {
         return Err(format!(
@@ -836,7 +846,9 @@ pub fn build_runs(req: &SearchRequest, out_dir: &Path) -> Result<Vec<Vec<OsStrin
 /// - `-report:peptideFDR 0` keeps every target peptide PSM with its q-value and `-report:xlFDR 1.0` every target
 ///   cross-link (OpenNuXL takes 0 and 1 for "no filter"), so that the results view filters at the request's FDRs;
 ///   the cross-link FDR, when it is at most [`MAX_PROTEIN_REPORT_FDR`], is a second threshold so that OpenNuXL
-///   writes its protein report at it. `report:xl_peptidelevel_FDR` needs as many values, all 1.0 (no filter).
+///   writes its protein report at it. `report:xl_peptidelevel_FDR` needs as many values: 1.0 (no filter) for the
+///   unfiltered cross-links, the request's `xlPeptideFdr` for the protein report (the results view applies it to
+///   the cross-links).
 /// - `-percolator_backend builtin` or `none`. `-percolator_executable` is never given: its default only serves
 ///   the backend `executable`, and an empty one would turn the rescoring off even with `builtin`.
 /// - `NuXL:decoys` is never given: OpenNuXL generates the decoys (its default `true`), the only way it writes its
@@ -875,6 +887,10 @@ pub fn build_search_with(
     let settings = &req.settings;
     check_fdr("The peptide FDR (peptideFdr)", settings.peptide_fdr)?;
     check_fdr("The cross-link FDR (xlFdr)", settings.xl_fdr)?;
+    check_fdr(
+        "The cross-link peptide-level FDR (xlPeptideFdr)",
+        settings.xl_peptide_fdr,
+    )?;
 
     let mut threads = settings.threads;
     let mut parameter_args_list: Vec<OsString> = Vec::new();
@@ -958,11 +974,16 @@ pub fn build_search_with(
                 "1.0".into(),
             ];
             args.extend(protein_fdr.iter().map(OsString::from));
-            // (one peptide-level threshold per PSM-level one, none of them a filter)
+            // one peptide-level threshold per PSM-level one: none for the unfiltered cross-links, the request's for
+            // the protein report (NuXLFDR filters at 0 < q < 1 only, so 1.0 is none)
             args.push("-report:xl_peptidelevel_FDR".into());
             args.push("1.0".into());
             if protein_fdr.is_some() {
-                args.push("1.0".into());
+                args.push(if settings.xl_peptide_fdr < 1.0 {
+                    settings.xl_peptide_fdr.to_string().into()
+                } else {
+                    "1.0".into()
+                });
             }
             args.push("-percolator_backend".into());
             args.push(if settings.rescore { "builtin" } else { "none" }.into());

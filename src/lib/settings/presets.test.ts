@@ -46,7 +46,7 @@ describe('presets', () => {
       id: 'nuxl-defaults',
       name: 'OpenNuXL defaults · RNA-UV (U)',
       builtin: true,
-      parameters: { 'NuXL:presets': 'RNA-UV (U)', peptideFdr: 0.01, xlFdr: 0.01 },
+      parameters: { 'NuXL:presets': 'RNA-UV (U)', peptideFdr: 0.01, xlFdr: 0.01, xlPeptideFdr: 0 },
     })
   })
 

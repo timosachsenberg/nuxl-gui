@@ -184,7 +184,8 @@ describe('the cross-link columns', () => {
 describe("the peptides' peptide-level q-value", () => {
   /**
    * NuXLFDR filters the peptide PSMs at report:peptideFDR t on their 'peptide q-value' (dropped at t or more) and on
-   * their PSM q-value (kept at most t); the cross-links only on the PSM q-value (report:xl_peptidelevel_FDR 1.0).
+   * their PSM q-value (kept at most t); the cross-links on the PSM q-value, and on their 'peptide q-value' only at a
+   * cross-link peptide-level FDR below 1 (report:xl_peptidelevel_FDR).
    * Two peptides of PSM q-value 0.005: one of peptide q-value 0.004, one of 0.01; a cross-link of peptide q-value 0.2.
    */
   function withPeptideQ() {
@@ -216,5 +217,32 @@ describe("the peptides' peptide-level q-value", () => {
     expect(list(applyFilters(m, 'psms', { ...f, maxQ: 0.004 }))).toEqual([2])
     const loose = buildModel(m.tables, syntheticDesign(['a.mzML']), { showTechReplicates: false, psmFdr: 0.05, xlFdr: 0.01, proteinFdr: 1 })
     expect(list(applyFilters(loose, 'psms', { ...f, maxQ: 0.05 }))).toEqual([0, 1, 2])
+  })
+
+  it('keeps a cross-link PSM at a cross-link peptide-level FDR only below it, whatever the filters', () => {
+    const t = withPeptideQ().tables
+    const at = (xlPeptideFdr: number) =>
+      buildModel(t, syntheticDesign(['a.mzML']), { showTechReplicates: false, psmFdr: 0.01, xlFdr: 0.01, xlPeptideFdr, proteinFdr: 1 })
+    const f = { ...defaultFilters(), maxQ: 0.01, maxXlQ: 0.01 }
+    // the cross-link's peptide-level q-value is 0.2: out at 10 %, and at 20 % (OpenNuXL drops it at t or more)
+    for (const xlPeptideFdr of [0.1, 0.2]) {
+      const m = at(xlPeptideFdr)
+      expect(m.xlPeptideFdr).toBe(xlPeptideFdr)
+      expect(list(applyFilters(m, 'psms', f)), `${xlPeptideFdr}`).toEqual([0])
+      expect(list(applyFilters(m, 'peptides', f)), `${xlPeptideFdr}`).toEqual([0])
+      expect(Array.from(m.peptide.psms)).toEqual([1, 0, 0])
+      expect(m.xlPsms).toBe(0)
+      // the protein counts the peptide PSM only
+      expect(m.protein.xlPsms[0]).toBe(0)
+    }
+    // above it, and at 1 (none, the default): kept
+    for (const m of [at(0.25), at(1), withPeptideQ()]) {
+      expect(list(applyFilters(m, 'psms', f))).toEqual([0, 2])
+      expect(Array.from(m.peptide.bestXlPeptideQ)).toEqual([NaN, NaN, 0.2])
+      expect(m.xlPsms).toBe(1)
+    }
+    // the peptide-level cutoff is the search's: a tighter cross-link filter does not tighten it
+    expect(list(applyFilters(at(0.25), 'psms', { ...f, maxXlQ: 0.005 }))).toEqual([0, 2])
+    expect(() => at(0)).toThrow(/xlPeptideFdr/)
   })
 })

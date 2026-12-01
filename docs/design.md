@@ -96,7 +96,7 @@ nothing else the user puts there is ever listed, swept or deleted. The folder ca
       "mz": "nuxl/<stem>.mz.parquet",
       "notes": ["Too few PSMs for score recalibration. Skipped."],
       "seconds": 12.3,
-      "fdr": { "peptide": 0.01, "xl": 0.01 }
+      "fdr": { "peptide": 0.01, "xl": 0.01, "xlPeptide": 1.0 }
     }
     ```
 
@@ -107,11 +107,13 @@ nothing else the user puts there is ever listed, swept or deleted. The folder ca
     the lowest threshold ≤ 0.1 (OpenNuXL writes no protein report above 10 %). `notes` are OpenNuXL's warnings of
     the run worth showing (the skipped Percolator; OpenNuXL warns of too few PSMs also with the rescoring off, and
     then the shim leaves that warning out), and the shim's note when the database's own decoys were left out. `fdr` are the search's cutoffs as the request gave them
-    (`settings.peptideFdr`, `settings.xlFdr`, fractions): OpenNuXL ran without filtering, so the results view filters
-    the peptide PSMs and the cross-link PSMs at these. `mz` is the run's mz view, relative to the search folder;
-    `null` when OpenNuXL could not write it. A search of an app before 0.9 has no `mz` (the reader takes the peaks
-    from the input mzML then), and of a `.raw` or `.d` input `spectra`: the mzML its spectra were converted into
-    (`null` when that failed). `seconds` is OpenNuXL's run, the mz view included.
+    (`settings.peptideFdr`, `settings.xlFdr`, `settings.xlPeptideFdr`, fractions): OpenNuXL ran without filtering,
+    so the results view filters the peptide PSMs and the cross-link PSMs at these (`xlPeptide`, the cross-link PSMs'
+    peptide-level cutoff, is absent in the records of searches before it existed: the reader takes 1, none). `mz` is
+    the run's mz view, relative to the search folder; `null` when OpenNuXL could not write it. A search of an app
+    before 0.9 has no `mz` (the reader takes the peaks from the input mzML then), and of a `.raw` or `.d` input
+    `spectra`: the mzML its spectra were converted into (`null` when that failed). `seconds` is OpenNuXL's run, the
+    mz view included.
 - OpenNuXL also writes a debug table beside its `-in` in every run, `<-in>.ambiguous_masses.csv`
   (`calculateNucleotideTags_`; of a `.d`, beside the folder, not in it): through a link it is in the search folder;
   with the user's own path (Windows) it is beside the user's input. The shim removes it after each run, unless a file of that name was there before the run
@@ -143,7 +145,7 @@ For input `k` (`args.rs`), in the search folder as working directory:
 ```
 OpenNuXL -in <link or path> -database <database.fasta or the user's FASTA> -out nuxl/<stem>.idXML
          -out_tsv nuxl/<stem>.tsv -threads <n>
-         -report:peptideFDR 0 -report:xlFDR 1.0 <fdr> -report:xl_peptidelevel_FDR 1.0 1.0
+         -report:peptideFDR 0 -report:xlFDR 1.0 <fdr> -report:xl_peptidelevel_FDR 1.0 <peptide-level fdr>
          -percolator_backend builtin|none   (none: rescoring off)
          -out_qpx <search folder>/nuxl      (the QPX mz view of the PSMs' spectra for the PSM view, §2)
          <the allowlisted parameters of the form>
@@ -153,6 +155,8 @@ OpenNuXL -in <link or path> -database <database.fasta or the user's FASTA> -out 
   which NuXLFDR filters on too at a peptide FDR: the results view applies both, §5), `report:xlFDR 1.0` every target cross-link
   with its q-value, so that the results view filters at the search's FDR and can tighten it; `<fdr>` (the form's
   cross-link FDR, ≤ 0.1, left out when it is 1.0) is there so that OpenNuXL writes its protein report.
+  `report:xl_peptidelevel_FDR` takes one value per `report:xlFDR` value: 1.0 (none) for the unfiltered cross-links,
+  and for the protein report the form's cross-link peptide FDR (`xlPeptideFdr`, 1.0 when off), left out with `<fdr>`.
 - The allowlist (`args.rs` `PARAMETERS`) holds OpenNuXL's options by their full name (`precursor:mass_tolerance`,
   `NuXL:presets`, ...) with their types, as in ProSE desktop; nothing else of the front end becomes an option.
 - `-in` is the link or the user's path, without trailing separators; OpenNuXL reads `.mzML`, `.raw` and `.d`
@@ -168,10 +172,11 @@ The request (`args.rs` `SearchRequest`, camelCase JSON from `src/lib/desktop.ts`
 ```ts
 { files: [{ id, path }], database: string, contaminants: boolean,
   settings: { parameters: Record<string, number | string | boolean | string[]>, rescore: boolean, threads: number,
-              peptideFdr: number, xlFdr: number } }
+              peptideFdr: number, xlFdr: number, xlPeptideFdr?: number } }
 ```
 
-`rescore` false gives `-percolator_backend none`. `peptideFdr` and `xlFdr` are fractions in (0, 1].
+`rescore` false gives `-percolator_backend none`. `peptideFdr`, `xlFdr` and `xlPeptideFdr` are fractions in (0, 1];
+`xlPeptideFdr` (the cross-link PSMs' peptide-level FDR) defaults to 1, none (the form's "off").
 
 OpenNuXL reads the input once more for the mz view after its other outputs (as ProSE does), with the readers and
 defaults of its search, so the native IDs are those of its PSMs (Thermo `controllerType=0 controllerNumber=1 scan=N`,
@@ -217,8 +222,9 @@ The reading of the spectra is the reader's load, whichever it is: `loading mzML`
 - `tables.psms.xl` (see `types.ts`): per PSM row whether it is a cross-link, its adduct, nucleotide, site and
   site score, FDR group, peptide-level q-value (`peptide q-value`) and NuXL's fragment annotation;
 - a peptide PSM is within the peptide FDR t as OpenNuXL would report it at `report:peptideFDR` t: PSM q-value ≤ t and
-  `peptide q-value` < t (NuXLFDR filters on both); a cross-link PSM by its q-value ≤ the cross-link FDR only
-  (`report:xl_peptidelevel_FDR` 1.0);
+  `peptide q-value` < t (NuXLFDR filters on both); a cross-link PSM by its q-value ≤ the cross-link FDR and, at a
+  cross-link peptide FDR u < 1, its `peptide q-value` < u (as NuXLFDR at `report:xl_peptidelevel_FDR` u; OpenNuXL
+  gives the cross-link PSMs their peptide-level q-value per FDR group). The filters can tighten the PSM q-values, not u;
 - peptides unique by sequence with modifications and adduct (`tables.peptides.adduct`, `tables.peptides.isXL`);
   a localized cross-link carries its adduct as a modification (`NuXL:U-H3O4P1` in OpenNuXL's sequence) at its site;
 - proteins from the hits' protein references, sequences from the FASTA; no protein FDR (NaN);

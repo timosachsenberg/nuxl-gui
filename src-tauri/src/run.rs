@@ -139,6 +139,9 @@ pub type Sink = Arc<dyn Fn(SearchEvent) + Send + Sync>;
 pub struct Cutoffs {
     pub peptide: f64,
     pub xl: f64,
+    /// The cross-link PSMs' peptide-level cutoff (1: none).
+    #[serde(rename = "xlPeptide")]
+    pub xl_peptide: f64,
 }
 
 /// `nuxl/<stem>.outputs.json`: OpenNuXL's outputs of one input, as the shim found them in `nuxl/` when the
@@ -1297,6 +1300,7 @@ impl Searches {
             cutoffs: Cutoffs {
                 peptide: request.settings.peptide_fdr,
                 xl: request.settings.xl_fdr,
+                xl_peptide: request.settings.xl_peptide_fdr,
             },
             rescore: request.settings.rescore,
             notes,

@@ -62,6 +62,10 @@ export function entryFacts(entry: HistoryEntry, presetName: (id: string) => stri
   const peptideFdr = typeof settings.peptideFdr === 'number' ? settings.peptideFdr : entry.psmFdr
   if (peptideFdr !== null) facts.push({ key: 'peptideFdr', text: fdr('peptide', peptideFdr) })
   if (typeof settings.xlFdr === 'number') facts.push({ key: 'xlFdr', text: fdr('XL', settings.xlFdr) })
+  // the cross-links' peptide-level FDR: only when it filters (missing and 1 are none)
+  if (typeof settings.xlPeptideFdr === 'number' && settings.xlPeptideFdr < 1) {
+    facts.push({ key: 'xlPeptideFdr', text: `XL peptide FDR ${formatPercent(settings.xlPeptideFdr)}` })
+  }
   if (settings.rescore !== undefined) facts.push({ key: 'rescore', text: settings.rescore ? 'Percolator' : 'no rescoring' })
   if (settings.contaminants !== undefined) facts.push({ key: 'contaminants', text: settings.contaminants ? 'with cRAP' : 'without cRAP' })
   for (const [name, v] of Object.entries(parameters)) {

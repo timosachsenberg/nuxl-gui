@@ -138,8 +138,12 @@ export function cutoffText(q: number): string {
   return q >= 1 ? `none (${formatQ(q)})` : `${formatPercent(q)} (${formatQ(q)})`
 }
 
-/** The Overview's "Peptide FDR" and "Cross-link FDR": OpenNuXL's cutoffs, the peptide PSMs' and the cross-link PSMs'. */
-export function fdrFacts(m: Pick<ResultModel, 'psmFdr' | 'xlFdr'>): { name: string; value: string; title: string }[] {
+/**
+ * The Overview's "Peptide FDR" and "Cross-link FDR": OpenNuXL's cutoffs, the peptide PSMs' and the cross-link PSMs';
+ * and "Cross-link peptide FDR" when the cross-link PSMs were held to one (below 1).
+ */
+export function fdrFacts(m: Pick<ResultModel, 'psmFdr' | 'xlFdr'> & { xlPeptideFdr?: number }): { name: string; value: string; title: string }[] {
+  const xlPeptideFdr = m.xlPeptideFdr ?? 1
   return [
     {
       name: 'Peptide FDR',
@@ -151,6 +155,15 @@ export function fdrFacts(m: Pick<ResultModel, 'psmFdr' | 'xlFdr'>): { name: stri
       value: cutoffText(m.xlFdr),
       title: `Cross-link PSMs count at q ≤ ${formatQ(m.xlFdr)} (OpenNuXL's FDR of the cross-links, estimated per file and per FDR group).`,
     },
+    ...(xlPeptideFdr < 1
+      ? [
+          {
+            name: 'Cross-link peptide FDR',
+            value: cutoffText(xlPeptideFdr),
+            title: `Cross-link PSMs count only with a peptide-level q-value below ${formatQ(xlPeptideFdr)} (OpenNuXL's FDR of the cross-linked peptides, per file and per FDR group).`,
+          },
+        ]
+      : []),
   ]
 }
 

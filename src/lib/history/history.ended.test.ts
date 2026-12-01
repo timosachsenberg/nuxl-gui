@@ -39,7 +39,7 @@ const request: SearchRequest = {
   ],
   database: '/db/OpenNuXL_1_input.fasta',
   contaminants: true,
-  settings: { parameters: {}, rescore: true, threads: 0, peptideFdr: 0.01, xlFdr: 0.01 },
+  settings: { parameters: {}, rescore: true, threads: 0, peptideFdr: 0.01, xlFdr: 0.01, xlPeptideFdr: 1 },
 }
 
 let fixture: Record<string, Uint8Array>

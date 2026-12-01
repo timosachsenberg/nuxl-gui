@@ -53,6 +53,11 @@ export type OpenResult = {
     /** The FDRs of the peptide PSMs and of the cross-link PSMs (fractions), as the request gave them. */
     peptideFdr: number
     xlFdr: number
+    /**
+     * The peptide-level FDR of the cross-link PSMs (a fraction; 1: none), as the request gave it. Missing in the
+     * records of searches made before it existed: none.
+     */
+    xlPeptideFdr?: number
   }
 }
 

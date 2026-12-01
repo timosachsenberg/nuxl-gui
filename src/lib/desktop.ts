@@ -74,6 +74,8 @@ export type SearchRequest = {
     /** The FDR of the peptide PSMs and of the cross-link PSMs, fractions in (0, 1]. */
     peptideFdr: number
     xlFdr: number
+    /** The peptide-level FDR of the cross-link PSMs, a fraction in (0, 1] (1: none). */
+    xlPeptideFdr: number
   }
 }
 
