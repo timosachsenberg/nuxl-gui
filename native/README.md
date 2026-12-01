@@ -452,9 +452,14 @@ both packages need glibc 2.35. Each job checks out OpenMS at `OPENMS_COMMIT`, bu
 configure step of their own, saved before OpenMS is built, as on macOS and Windows) and libOpenMS and OpenNuXL
 with GCC 13 (toolchain PPA) through `build-openms.sh`, bundles them, runs
 svelte-check, vitest and `cargo test` (with the bundled OpenNuXL, so the `real_nuxl` tests run too), builds the packages with
-`package-linux.sh`, runs the smoke test and uploads the AppImage and the `.deb` (kept 14 days). Tauri downloads
-linuxdeploy, its AppImage plugin and AppRun for the machine's architecture (none of them checksum-verified, on
-either architecture: Tauri's own downloads).
+`package-linux.sh`, runs the smoke test and uploads the AppImage and the `.deb` (kept 14 days). linuxdeploy, its
+AppImage plugin and AppRun for the machine's architecture are Tauri's tools, but `package-linux.sh` downloads them
+into Tauri's tool cache itself, under Tauri's names (so Tauri downloads none), with retries, and keeps them only when
+they are ELF programs (the two AppImages type-2 AppImages). Tauri keeps whatever a download returned without an
+error: under GitHub's rate limiting that was an error page, which made an AppImage that does not start and a
+linuxdeploy that does not run. They are not checksum-verified (their releases publish no checksums; the plugin's is a
+`continuous` build); after the bundle the script checks every tool of the cache again, so a Tauri CLI that names them
+otherwise (and downloads its own) fails there, naming the file.
 
 **.NET SDK.** Every platform's OpenMS build installs a .NET SDK 8.0.x with `actions/setup-dotnet` (only when the
 bundle is not cached) for the Thermo bridge; on Linux after the disk-space step, which removes the runner image's
