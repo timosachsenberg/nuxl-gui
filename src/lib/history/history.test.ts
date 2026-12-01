@@ -18,6 +18,7 @@ import {
   MAX_ZIP_ENTRIES,
   openSearch,
   parseRecord,
+  resultFromRecord,
   ProjectError,
   ProjectVersionError,
   proteinsFasta,
@@ -97,6 +98,32 @@ describe('the record', () => {
     expect(recordOf(xl, 'XL', '3.6.0').psms).toBe(2)
   })
 
+  test("counts the cross-link PSMs also by their peptide-level q-value at the cross-links' peptide-level FDR", () => {
+    const tables = makeTables({
+      files: ['a.mzML'],
+      proteins: [{ accession: 'P1', sequence: 'AAAKCCCK' }],
+      peptides: [
+        { sequence: 'AAAK', proteins: [0] },
+        { sequence: 'CCCK', adduct: 'U', proteins: [{ protein: 0, start: 4 }] },
+      ],
+      psms: [
+        { peptide: 0, qValue: 0.005, peptideQValue: 0.005 },
+        { peptide: 1, qValue: 0.005, peptideQValue: 0.03 },
+      ],
+    })
+    expect(countPsms(tables, 0.01, 0.01)).toBe(2)
+    expect(countPsms(tables, 0.01, 0.01, 0.01)).toBe(1)
+    const settings = { ...result.settings, peptideFdr: 0.01, xlFdr: 0.01, xlPeptideFdr: 0.01 }
+    const record = recordOf({ ...result, psmFdr: 0.01, settings, outcome: { ...result.outcome, tables } }, 'XL', '3.6.0')
+    expect(record.psms).toBe(1)
+    expect(record.settings.xlPeptideFdr).toBe(0.01)
+    // kept through a save and a read; a record without it (made before it existed) reads as one without
+    expect(parseRecord(JSON.stringify(record)).settings.xlPeptideFdr).toBe(0.01)
+    expect(resultFromRecord(record, result.outcome).settings.xlPeptideFdr).toBe(0.01)
+    const older = recordOf(result, 'XL', '3.6.0')
+    expect('xlPeptideFdr' in older.settings).toBe(false)
+  })
+
   test('a record that is incomplete or of another kind is refused with a message', () => {
     const good = JSON.parse(JSON.stringify(recordOf(result, 'x', '1')))
     const refuse = (change: (r: Record<string, unknown>) => void, message: RegExp) => {
@@ -113,6 +140,7 @@ describe('the record', () => {
     refuse((r) => (r.psmFdr = 'x'), /psmFdr is missing/)
     refuse((r) => ((r.settings as Record<string, unknown>).xlFdr = 'x'), /settings.xlFdr is not a fraction/)
     refuse((r) => ((r.settings as Record<string, unknown>).peptideFdr = 0), /settings.peptideFdr is not a fraction/)
+    refuse((r) => ((r.settings as Record<string, unknown>).xlPeptideFdr = 0), /settings.xlPeptideFdr is not a fraction/)
     refuse((r) => delete r.name, /name is missing/)
   })
 

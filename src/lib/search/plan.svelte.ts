@@ -92,6 +92,7 @@ class SearchPlan {
     if (this.outside.length > 0) return boundsMessage(this.outside[0], form.values)
     if (!(Number(form.value('peptideFdr')) > 0)) return 'Set a peptide FDR above 0 %.'
     if (!(Number(form.value('xlFdr')) > 0)) return 'Set a cross-link FDR above 0 %.'
+    if (!(Number(form.value('xlPeptideFdr')) >= 0)) return 'Set a cross-link peptide FDR, or turn it off.'
     if (this.unknownMods.length > 0) return unknownMessage(this.unknownMods)
     if (toolState.status === 'failed') return `OpenNuXL cannot be run: ${toolState.error}`
     return null
@@ -111,10 +112,17 @@ function fraction(value: unknown): number {
   return n > 0 && n <= 1 ? n : 0.01
 }
 
+/** The fraction of an FDR that can be off (0, or anything outside (0, 1]): off is 1, no cutoff. */
+function offFraction(value: unknown): number {
+  const n = Number(value)
+  return n > 0 && n <= 1 ? n : 1
+}
+
 /**
  * The shim's request for the form: the files and the database by path, OpenNuXL's parameters that differ from its
  * defaults (by the names of the shim's allowlist; those of the adducts only with the custom protocol), Percolator,
- * the threads (0: all cores) and the FDRs of the peptide and the cross-link PSMs (fractions, never parameters).
+ * the threads (0: all cores) and the FDRs of the peptide and the cross-link PSMs and the cross-links' peptide-level
+ * FDR (fractions, never parameters).
  * Null without files or database.
  */
 export function searchRequest(): SearchRequest | null {
@@ -132,6 +140,7 @@ export function searchRequest(): SearchRequest | null {
       threads: form.threads ?? 0,
       peptideFdr: fraction(values.peptideFdr),
       xlFdr: fraction(values.xlFdr),
+      xlPeptideFdr: offFraction(values.xlPeptideFdr),
     },
   }
 }
@@ -141,7 +150,7 @@ export async function startSearch(): Promise<void> {
   const request = searchRequest()
   if (!searchPlan.canStart || !request || !form.database) return
   const values = $state.snapshot(form.values) as Record<string, unknown>
-  const { peptideFdr, xlFdr } = request.settings
+  const { peptideFdr, xlFdr, xlPeptideFdr } = request.settings
   const id = await runSearch(request, {
     design: $state.snapshot(form.design),
     // (OpenNuXL has no protein FDR: every protein of the PSMs within their FDRs counts)
@@ -156,6 +165,7 @@ export async function startSearch(): Promise<void> {
       presetId: form.presetId,
       peptideFdr,
       xlFdr,
+      xlPeptideFdr,
     },
   }, keepsOpenResult)
   if (id !== null) showFinished(id)
@@ -181,13 +191,24 @@ export function canSearchAgain(result: { design: { rows: { fileName: string }[] 
  */
 export function searchAgain(
   result: {
-    settings: { presetId?: string; parameters: Record<string, unknown>; rescore: boolean; contaminants: boolean; peptideFdr?: number; xlFdr?: number }
+    settings: {
+      presetId?: string
+      parameters: Record<string, unknown>
+      rescore: boolean
+      contaminants: boolean
+      peptideFdr?: number
+      xlFdr?: number
+      xlPeptideFdr?: number
+    }
   },
   changes: Record<string, unknown> = {},
 ): void {
   const s = result.settings
   if (s.presetId !== undefined && form.presets.some((p) => p.id === s.presetId)) form.presetId = s.presetId
-  const fdrs = Object.fromEntries((['peptideFdr', 'xlFdr'] as const).filter((k) => typeof s[k] === 'number').map((k) => [k, s[k]]))
+  const fdrs: Record<string, number> = {}
+  for (const k of ['peptideFdr', 'xlFdr'] as const) if (typeof s[k] === 'number') fdrs[k] = s[k]
+  // the cross-links' peptide-level FDR: 1 (none) is the field's off; a search without it had none
+  fdrs.xlPeptideFdr = typeof s.xlPeptideFdr === 'number' && s.xlPeptideFdr < 1 ? s.xlPeptideFdr : 0
   form.overrides = copyValues({ ...s.parameters, ...fdrs, ...changes })
   form.rescore = s.rescore
   form.contaminants = s.contaminants

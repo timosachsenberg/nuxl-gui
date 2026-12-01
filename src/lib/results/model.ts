@@ -58,10 +58,12 @@ export type ResultModel = {
   /**
    * The search's cutoffs. Each PSM has that of its kind (`psmCutoff`): a peptide PSM `psmFdr` (OpenNuXL's peptide
    * FDR), a cross-link PSM (`tables.psms.xl.isXL`) `xlFdr`. A PSM above its cutoff is no evidence: it is not counted
-   * anywhere, and the filters can only tighten the values.
+   * anywhere, and the filters can only tighten the values. A cross-link PSM is also held to `xlPeptideFdr` by its
+   * peptide-level q-value (`passesPeptideQ`; 1: none), which the filters leave as it is.
    */
   psmFdr: number
   xlFdr: number
+  xlPeptideFdr: number
   proteinFdr: number
   conditionColumns: ConditionColumns[]
   /** Per PSM row: its column in `samples`. */
@@ -80,6 +82,11 @@ export type ResultModel = {
      * A peptide without cross-link passes a peptide FDR only with this below it as well (`passesPeptideQ`).
      */
     bestPeptideQ: Float64Array
+    /**
+     * Per peptide: the lowest peptide-level q-value of its cross-link PSMs (NaN: none has one). A cross-linked peptide
+     * passes only with this below `xlPeptideFdr` (`passesPeptideQ`).
+     */
+    bestXlPeptideQ: Float64Array
     /** Per peptide: the proteins it maps to (views of `tables.peptides.protein`). */
     proteins: Uint32Array[]
     /** Per peptide: 1 if it maps only to contaminants (`CON__` accessions). */
@@ -145,10 +152,10 @@ export function qLimits(m: Pick<ResultModel, 'psmFdr' | 'xlFdr'>, maxQ: number, 
  * Whether PSM `i` passes the limits of its kind (`passesQ` at its search cutoff); a peptide PSM also by its
  * peptide-level q-value (`passesPeptideQ`), as OpenNuXL filters it.
  */
-export function psmPasses(m: Pick<ResultModel, 'tables' | 'psmFdr' | 'xlFdr'>, i: number, limits: QLimits): boolean {
+export function psmPasses(m: Pick<ResultModel, 'tables' | 'psmFdr' | 'xlFdr' | 'xlPeptideFdr'>, i: number, limits: QLimits): boolean {
   const ps = m.tables.psms
   return ps.xl.isXL[i]
-    ? passesQ(ps.qValue[i], limits.xl, m.xlFdr)
+    ? passesQ(ps.qValue[i], limits.xl, m.xlFdr) && passesPeptideQ(ps.xl.peptideQValue[i], m.xlPeptideFdr)
     : passesQ(ps.qValue[i], limits.peptide, m.psmFdr) && passesPeptideQ(ps.xl.peptideQValue[i], limits.peptide)
 }
 
@@ -165,11 +172,13 @@ export function passesPeptideQ(peptideQ: number, limit: number): boolean {
 
 /**
  * Whether target PSM `i` is within the search's cutoffs, as OpenNuXL would have reported it: a cross-link at q ≤
- * `xlFdr`, a peptide at q ≤ `peptideFdr` and peptide q-value < `peptideFdr` (`passesPeptideQ`). A PSM without
- * q-value counts.
+ * `xlFdr` and peptide q-value < `xlPeptideFdr` (1, the default: none), a peptide at q ≤ `peptideFdr` and peptide
+ * q-value < `peptideFdr` (`passesPeptideQ`). A PSM without q-value counts.
  */
-export function withinCutoffs(ps: ResultTables['psms'], i: number, peptideFdr: number, xlFdr: number): boolean {
-  return ps.xl.isXL[i] ? !(ps.qValue[i] > xlFdr) : !(ps.qValue[i] > peptideFdr) && passesPeptideQ(ps.xl.peptideQValue[i], peptideFdr)
+export function withinCutoffs(ps: ResultTables['psms'], i: number, peptideFdr: number, xlFdr: number, xlPeptideFdr = 1): boolean {
+  return ps.xl.isXL[i]
+    ? !(ps.qValue[i] > xlFdr) && passesPeptideQ(ps.xl.peptideQValue[i], xlPeptideFdr)
+    : !(ps.qValue[i] > peptideFdr) && passesPeptideQ(ps.xl.peptideQValue[i], peptideFdr)
 }
 
 /**
@@ -200,7 +209,7 @@ function samplesFound(counts: Uint32Array, base: number, nS: number, columnSampl
  * only), in total, per column and as samples found.
  */
 function countPsms(
-  c: Pick<ResultModel, 'tables' | 'psmFdr' | 'xlFdr' | 'psmSample' | 'columnSample'>,
+  c: Pick<ResultModel, 'tables' | 'psmFdr' | 'xlFdr' | 'xlPeptideFdr' | 'psmSample' | 'columnSample'>,
   limits: QLimits,
 ): PeptideCounts {
   const t = c.tables
@@ -250,7 +259,8 @@ export const baseName = (path: string) => path.slice(Math.max(path.lastIndexOf('
 
 /**
  * `rescored`: the PSMs' scores are Percolator's, every file rescored (it names the score columns; default false).
- * `psmFdr` (the peptide PSMs'), `xlFdr` (the cross-link PSMs'; default `psmFdr`) and `proteinFdr` are the cutoffs
+ * `psmFdr` (the peptide PSMs'), `xlFdr` (the cross-link PSMs'; default `psmFdr`), `xlPeptideFdr` (the cross-link
+ * PSMs' peptide-level one; default 1, none) and `proteinFdr` are the cutoffs
  * of the search that made `t` (0 < q ≤ 1); the counts depend on them. The design must be that of the searched files: the same number
  * of rows, in the same order, each file named as the row says (`tables.files[i]` may carry
  * directories, e.g. `/input/<i>/<fileName>`).
@@ -258,12 +268,13 @@ export const baseName = (path: string) => path.slice(Math.max(path.lastIndexOf('
 export function buildModel(
   t: ResultTables,
   d: DesignResolution,
-  opts: { showTechReplicates: boolean; psmFdr: number; xlFdr?: number; proteinFdr: number; rescored?: boolean },
+  opts: { showTechReplicates: boolean; psmFdr: number; xlFdr?: number; xlPeptideFdr?: number; proteinFdr: number; rescored?: boolean },
 ): ResultModel {
   const { showTechReplicates, psmFdr, proteinFdr } = opts
   const xlFdr = opts.xlFdr ?? psmFdr
+  const xlPeptideFdr = opts.xlPeptideFdr ?? 1
   const rescored = opts.rescored ?? false
-  for (const [name, value] of [['psmFdr', psmFdr], ['xlFdr', xlFdr], ['proteinFdr', proteinFdr]] as const) {
+  for (const [name, value] of [['psmFdr', psmFdr], ['xlFdr', xlFdr], ['xlPeptideFdr', xlPeptideFdr], ['proteinFdr', proteinFdr]] as const) {
     if (!(value > 0 && value <= 1)) throw new Error(`${name} must be a q-value above 0 and at most 1, not ${value}`)
   }
 
@@ -333,14 +344,15 @@ export function buildModel(
     if (q === q && !(q >= bestQ[k])) bestQ[k] = q // the first q-value replaces NaN
   }
   const bestPeptideQ = new Float64Array(nPep).fill(NaN)
+  const bestXlPeptideQ = new Float64Array(nPep).fill(NaN)
   for (let i = 0; i < ps.count; i++) {
-    if (ps.xl.isXL[i]) continue
+    const best = ps.xl.isXL[i] ? bestXlPeptideQ : bestPeptideQ
     const k = ps.peptide[i]
     const q = ps.xl.peptideQValue[i]
-    if (q === q && !(q >= bestPeptideQ[k])) bestPeptideQ[k] = q
+    if (q === q && !(q >= best[k])) best[k] = q
   }
   // a PSM above the search's cutoff of its kind is no evidence
-  const atSearch = { tables: t, psmFdr, xlFdr, psmSample, columnSample }
+  const atSearch = { tables: t, psmFdr, xlFdr, xlPeptideFdr, psmSample, columnSample }
   const limits = { peptide: psmFdr, xl: xlFdr }
   const { psms: pepPsms, perSample: pepPer, foundIn: pepFoundIn } = countPsms(atSearch, limits)
   // the peptides' cross-link PSMs (a peptide's PSMs are normally all of its kind), adduct masses and nucleotides
@@ -447,6 +459,7 @@ export function buildModel(
     rescored,
     psmFdr,
     xlFdr,
+    xlPeptideFdr,
     proteinFdr,
     conditionColumns,
     psmSample,
@@ -454,6 +467,7 @@ export function buildModel(
     peptide: {
       bestQ,
       bestPeptideQ,
+      bestXlPeptideQ,
       psms: pepPsms,
       perSample: pepPer,
       foundIn: pepFoundIn,

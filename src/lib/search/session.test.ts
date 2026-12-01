@@ -54,7 +54,7 @@ const request: SearchRequest = {
   ],
   database: '/db/human.fasta',
   contaminants: true,
-  settings: { parameters: { 'NuXL:presets': 'RNA-UV (U)' }, rescore: true, threads: 0, peptideFdr: 0.01, xlFdr: 0.01 },
+  settings: { parameters: { 'NuXL:presets': 'RNA-UV (U)' }, rescore: true, threads: 0, peptideFdr: 0.01, xlFdr: 0.01, xlPeptideFdr: 1 },
 }
 const meta = {
   design: { rows: [], samples: [], conditions: [] } as never,

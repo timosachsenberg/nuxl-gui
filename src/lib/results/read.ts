@@ -714,12 +714,15 @@ export async function readSearch(files: SearchFiles): Promise<SearchResult> {
   const first = runs.find((r) => r !== null)
   const peptideFdr = first?.fdr.peptide ?? 1
   const xlFdr = first?.fdr.xl ?? 1
+  const xlPeptideFdr = first?.fdr.xlPeptide ?? 1
   const counts: InputCounts[] = inputs.map((input, k) => ({ path: input.path, outputs: runs[k], targetPsms: 0 }))
   for (let r = 0; r < count; r++) {
     const fdr = runs[psmFile[r]]?.fdr
     const cutoff = xl.isXL[r] ? (fdr?.xl ?? xlFdr) : (fdr?.peptide ?? peptideFdr)
-    // (a peptide PSM also by its peptide-level q-value, as NuXLFDR filters it: model.ts passesPeptideQ)
-    if (!(qValue[r] > cutoff) && (xl.isXL[r] === 1 || passesPeptideQ(xl.peptideQValue[r], cutoff))) counts[psmFile[r]].targetPsms++
+    // (also by the peptide-level q-value, as NuXLFDR filters it: a peptide PSM at the peptide FDR, a cross-link PSM at
+    // the cross-links' peptide-level FDR; model.ts passesPeptideQ)
+    const peptideCutoff = xl.isXL[r] ? (fdr?.xlPeptide ?? xlPeptideFdr) : cutoff
+    if (!(qValue[r] > cutoff) && passesPeptideQ(xl.peptideQValue[r], peptideCutoff)) counts[psmFile[r]].targetPsms++
   }
   const summary = toSummary(counts, {
     databaseFile: params?.db ?? '',
@@ -729,6 +732,7 @@ export async function readSearch(files: SearchFiles): Promise<SearchResult> {
   const nuxl: NuxlSummary = {
     xlFdr,
     peptideFdr,
+    xlPeptideFdr,
     percolator: runs.map((r) => r?.percolator ?? false),
     percolatorScores,
     notes: runs.map((r) => r?.notes ?? []),
@@ -763,13 +767,15 @@ export async function countTargetPsms(files: SearchFiles): Promise<number> {
   for (const part of parts) {
     const run = runs[part.k]!
     const cutoff = part.kind === 'xls' ? run.fdr.xl : run.fdr.peptide
+    // (also by the peptide-level q-value, as NuXLFDR filters it: a peptide PSM at its FDR, a cross-link PSM at the
+    // cross-links' peptide-level FDR; none at 1)
+    const peptideCutoff = part.kind === 'xls' ? run.fdr.xlPeptide : cutoff
     const { identifications: ids, hits } = part.id
     const qValues = ids.scoreType.some(isQValueType)
-    const peptideQ = part.kind === 'xls' ? null : numberColumn(hits.params, P.peptideQValue, hits.count)
+    const peptideQ = peptideCutoff < 1 ? numberColumn(hits.params, P.peptideQValue, hits.count) : null
     for (const { hit } of targetHits(part)) {
       if (qValues && hits.score[hit] > cutoff) continue
-      // (a peptide PSM also by its peptide-level q-value, as NuXLFDR filters it)
-      if (peptideQ && !passesPeptideQ(peptideQ[hit], cutoff)) continue
+      if (peptideQ && !passesPeptideQ(peptideQ[hit], peptideCutoff)) continue
       n++
     }
   }

@@ -192,6 +192,25 @@ fn the_cross_link_fdr_is_a_threshold_when_opennuxl_writes_its_protein_report_at_
         )
     );
     assert_eq!(with(0.1, 0.01).0, strings(&["1.0", "0.1"]));
+    // the cross-link peptide-level FDR: for the protein report only (the unfiltered cross-links keep every PSM)
+    let with_xl_peptide = |xl: f64, xl_peptide: f64| {
+        let mut req = request(&[&i.mzml], &i.fasta, false, json!({}));
+        req.settings.xl_fdr = xl;
+        req.settings.xl_peptide_fdr = xl_peptide;
+        let args = args_of(&req, &out);
+        (
+            values_of(&args, "-report:xlFDR"),
+            values_of(&args, "-report:xl_peptidelevel_FDR"),
+        )
+    };
+    assert_eq!(
+        with_xl_peptide(0.05, 0.01),
+        (strings(&["1.0", "0.05"]), strings(&["1.0", "0.01"]))
+    );
+    assert_eq!(
+        with_xl_peptide(0.2, 0.01),
+        (strings(&["1.0"]), strings(&["1.0"]))
+    );
     // above: no protein report anyway; 1: no filter at all
     for xl in [0.2, 1.0] {
         assert_eq!(
@@ -216,6 +235,12 @@ fn the_cross_link_fdr_is_a_threshold_when_opennuxl_writes_its_protein_report_at_
             err.contains("FDR") && err.contains("fraction"),
             "{xl} {peptide}: {err}"
         );
+    }
+    for xl_peptide in [0.0, -0.1, 1.5, f64::NAN] {
+        let mut req = request(&[&i.mzml], &i.fasta, false, json!({}));
+        req.settings.xl_peptide_fdr = xl_peptide;
+        let err = build_runs(&req, &out).unwrap_err();
+        assert!(err.contains("xlPeptideFdr"), "{xl_peptide}: {err}");
     }
 }
 
@@ -1630,7 +1655,7 @@ fn a_search_ends_with_done_its_outputs_recorded_and_the_partial_folder_becomes_t
         "spectra": null,
         "notes": ["autotune: too few non-cross-linked peptides found. Will keep parameters as-is."],
         "seconds": seconds,
-        "fdr": { "peptide": 0.01, "xl": 0.01 },
+        "fdr": { "peptide": 0.01, "xl": 0.01, "xlPeptide": 1.0 },
     });
     assert_eq!(outputs, expected);
     for key in ["all", "xls", "peptides", "proteins", "report"] {
@@ -1781,7 +1806,10 @@ fn the_cutoffs_and_the_rescoring_of_the_request_shape_the_outputs() {
     assert_eq!(outputs["percolator"], false);
     assert_eq!(outputs["xls"], format!("nuxl/{stem}_1.0000_XLs.idXML"));
     assert_eq!(outputs["proteins"], Value::Null);
-    assert_eq!(outputs["fdr"], json!({ "peptide": 0.05, "xl": 0.2 }));
+    assert_eq!(
+        outputs["fdr"],
+        json!({ "peptide": 0.05, "xl": 0.2, "xlPeptide": 1.0 })
+    );
     // 5 %: the protein report at it
     let mut req = request(&[&i.mzml], &i.fasta, false, json!({}));
     req.settings.xl_fdr = 0.05;

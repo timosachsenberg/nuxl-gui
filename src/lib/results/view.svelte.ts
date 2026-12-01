@@ -165,11 +165,15 @@ export class ResultsView {
    */
   readonly xlFdr: number
 
+  /** The cross-link PSMs' peptide-level cutoff: the request's, else the runs' (`outcome.nuxl`), else 1 (none). */
+  readonly xlPeptideFdr: number
+
   readonly model: ResultModel = $derived.by(() =>
     buildModel(this.result.outcome.tables, this.result.design, {
       showTechReplicates: this.showTechReplicates,
       psmFdr: this.result.psmFdr,
       xlFdr: this.xlFdr,
+      xlPeptideFdr: this.xlPeptideFdr,
       proteinFdr: this.result.proteinFdr,
       rescored: this.rescored,
     }),
@@ -186,6 +190,7 @@ export class ResultsView {
       result.outcome.nuxl?.percolatorScores ?? (summary.files.length > 0 && summary.files.every((f) => f.percolator?.applied === true))
     const fdr = (x: unknown): x is number => typeof x === 'number' && x > 0 && x <= 1
     this.xlFdr = [result.settings?.xlFdr, result.outcome.nuxl?.xlFdr].find(fdr) ?? result.psmFdr
+    this.xlPeptideFdr = [result.settings?.xlPeptideFdr, result.outcome.nuxl?.xlPeptideFdr].find(fdr) ?? 1
     this.proteins = new LevelState(this, 'proteins')
     this.peptides = new LevelState(this, 'peptides')
     this.psms = new LevelState(this, 'psms')

@@ -58,6 +58,12 @@ describe('History details', () => {
     const plain = entryFacts(entry('3-0', 'x', { settings: { ...settings, parameters: {}, xlFdr: 1 } })).map((f) => f.text)
     expect(plain).not.toContain('none')
     expect(plain).toContain('no XL FDR')
+    // the cross-links' peptide-level FDR: a fact only when it filters
+    expect(plain.some((t) => t.startsWith('XL peptide FDR'))).toBe(false)
+    const off = entryFacts(entry('4-0', 'x', { settings: { ...settings, xlPeptideFdr: 1 } })).map((f) => f.text)
+    expect(off.some((t) => t.startsWith('XL peptide FDR'))).toBe(false)
+    const on = entryFacts(entry('5-0', 'x', { settings: { ...settings, xlPeptideFdr: 0.05 } })).map((f) => f.text)
+    expect(on).toEqual(expect.arrayContaining(['XL FDR 1 %', 'XL peptide FDR 5 %']))
   })
 
   it('tells searches of one name apart by what differs, and shows the database of every search', () => {

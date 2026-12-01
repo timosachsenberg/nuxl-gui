@@ -199,6 +199,7 @@ describe('readSearch: the example', () => {
     expect(nuxl).toEqual({
       xlFdr: 0.01,
       peptideFdr: 0.01,
+      xlPeptideFdr: 1,
       percolator: [false],
       percolatorScores: false,
       notes: [['Too few PSMs for score recalibration. Skipped.']],

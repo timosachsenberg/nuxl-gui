@@ -25,7 +25,7 @@ const request: SearchRequest = {
   files: [{ id: 'f1', path: '/runs/a.mzML' }],
   database: '/db/human.fasta',
   contaminants: false,
-  settings: { parameters: {}, rescore: true, threads: 0, peptideFdr: 0.01, xlFdr: 0.01 },
+  settings: { parameters: {}, rescore: true, threads: 0, peptideFdr: 0.01, xlFdr: 0.01, xlPeptideFdr: 1 },
 }
 const meta = {
   design: { rows: [], samples: [], conditions: [] } as never,

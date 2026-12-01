@@ -202,7 +202,8 @@ function peptideMask(m: ResultModel, f: FilterState): Uint8Array {
  *   `minPeptides`, `minReplicatesInCondition`, `hideContaminants`, `showDecoys`, `kind` (cross-linked: a
  *   cross-link PSM within the search's cutoff).
  * - Peptides: `text` (sequence, ProForma, accessions of the proteins as shown), `maxQ` (`maxXlQ` for a cross-link)
- *   on the best PSM's q-value (there is no peptide-level FDR; limited by `psmFdr` / `xlFdr`), `hideContaminants`
+ *   on the best PSM's q-value (limited by `psmFdr` / `xlFdr`; also on the best peptide-level q-value of its PSMs of
+ *   the peptide's kind: at `maxQ` for a peptide, at the search's `xlPeptideFdr` for a cross-link), `hideContaminants`
  *   (peptides that map only to contaminants), `showDecoys`, `proteinFilter`, `kind`, `adduct`, `nucleotide`.
  * - PSMs: `text`, `hideContaminants` and `adduct` through the peptide, `maxQ` (`maxXlQ` for a cross-link; PSM
  *   q-value, limited by `psmFdr` / `xlFdr`), `showDecoys`, `proteinFilter`, `peptideFilter`, `kind`, `nucleotide`.
@@ -246,7 +247,7 @@ export function applyFilters(m: ResultModel, level: Level, f: FilterState): Uint
       if (!kindPasses(f.kind, xl)) continue
       if (
         !(xl
-          ? passesQ(m.peptide.bestQ[k], limits.xl, m.xlFdr)
+          ? passesQ(m.peptide.bestQ[k], limits.xl, m.xlFdr) && passesPeptideQ(m.peptide.bestXlPeptideQ[k], m.xlPeptideFdr)
           : passesQ(m.peptide.bestQ[k], limits.peptide, m.psmFdr) && passesPeptideQ(m.peptide.bestPeptideQ[k], limits.peptide))
       )
         continue

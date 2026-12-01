@@ -67,6 +67,8 @@ export type SearchRecord = {
     /** The FDRs of the peptide PSMs and of the cross-link PSMs (fractions). */
     peptideFdr: number
     xlFdr: number
+    /** The peptide-level FDR of the cross-link PSMs (a fraction; 1: none). Missing in older records: none. */
+    xlPeptideFdr?: number
   }
   /** Target PSMs within the search's FDRs (peptides and cross-links): the key figure of the list. */
   psms: number
@@ -159,20 +161,21 @@ export interface HistoryBackend {
 
 /**
  * Target PSMs within the search's FDRs (a PSM without q-value counts): the "PSMs" key figure. The cross-links
- * (psms.xl.isXL) count at `xlFdr`, the others at `psmFdr` (the peptides', also by their peptide-level q-value:
- * model.ts `withinCutoffs`); without `xlFdr`, all at `psmFdr`.
+ * (psms.xl.isXL) count at `xlFdr` (and by their peptide-level q-value at `xlPeptideFdr`; 1, the default: none), the
+ * others at `psmFdr` (the peptides', also by their peptide-level q-value: model.ts `withinCutoffs`); without
+ * `xlFdr`, all at `psmFdr`.
  */
-export function countPsms(tables: ResultTables, psmFdr: number, xlFdr = psmFdr): number {
+export function countPsms(tables: ResultTables, psmFdr: number, xlFdr = psmFdr, xlPeptideFdr = 1): number {
   const ps = tables.psms
   let n = 0
-  for (let i = 0; i < ps.count; i++) if (!ps.decoy[i] && withinCutoffs(ps, i, psmFdr, xlFdr)) n++
+  for (let i = 0; i < ps.count; i++) if (!ps.decoy[i] && withinCutoffs(ps, i, psmFdr, xlFdr, xlPeptideFdr)) n++
   return n
 }
 
 /** The record of `result` under `name`. A stored result keeps the versions that made it. */
 export function recordOf(result: OpenResult, name: string, toolVersion: string): SearchRecord {
   return {
-    ...endedRecordOf({ ...result, seconds: result.outcome.seconds }, name, toolVersion, countPsms(result.outcome.tables, result.psmFdr, result.settings.xlFdr)),
+    ...endedRecordOf({ ...result, seconds: result.outcome.seconds }, name, toolVersion, countPsms(result.outcome.tables, result.psmFdr, result.settings.xlFdr, result.settings.xlPeptideFdr)),
     appVersion: result.stored?.appVersion ?? APP_VERSION,
     toolVersion: result.stored?.moduleVersion ?? toolVersion,
   }
@@ -202,6 +205,7 @@ export function endedRecordOf(search: EndedSearch, name: string, toolVersion: st
       ...(s.presetId !== undefined ? { presetId: s.presetId } : {}),
       peptideFdr: s.peptideFdr,
       xlFdr: s.xlFdr,
+      ...(s.xlPeptideFdr !== undefined ? { xlPeptideFdr: s.xlPeptideFdr } : {}),
     },
     psms,
     psmFdr: search.psmFdr,
@@ -255,6 +259,11 @@ export function parseRecord(text: string, kind: 'project' | 'search' = 'search')
     if (v === undefined && typeof value.psmFdr === 'number' && value.psmFdr > 0 && value.psmFdr <= 1) settings[k] = value.psmFdr
     else if (typeof v !== 'number' || !(v > 0 && v <= 1)) throw bad(`settings.${k} is not a fraction`)
   }
+  // the cross-links' peptide-level FDR: missing in the records before it existed (none)
+  const xlPeptide = settings.xlPeptideFdr
+  if (xlPeptide !== undefined && (typeof xlPeptide !== 'number' || !(xlPeptide > 0 && xlPeptide <= 1))) {
+    throw bad('settings.xlPeptideFdr is not a fraction')
+  }
   delete settings.peptdeep
   return value as unknown as SearchRecord
 }
@@ -277,6 +286,7 @@ export function resultFromRecord(record: SearchRecord, outcome: OpenResult['outc
       ...(s.presetId !== undefined ? { presetId: s.presetId } : {}),
       peptideFdr: s.peptideFdr,
       xlFdr: s.xlFdr,
+      ...(s.xlPeptideFdr !== undefined ? { xlPeptideFdr: s.xlPeptideFdr } : {}),
     },
   }
 }

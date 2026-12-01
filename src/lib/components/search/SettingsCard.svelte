@@ -2,7 +2,8 @@
   // Search settings: the preset (PresetPicker); the cross-linking protocol (OpenNuXL's `NuXL:presets`, with a line on
   // what it searches), the longest nucleotide adduct and the scoring; the common peptide-search parameters; the FDRs of
   // the peptide and the cross-link PSMs. "Advanced": the threads (all cores by default), the isotopes, the variable
-  // modifications per peptide and the FDR group of short cross-links; and the "All N parameters" dialog
+  // modifications per peptide, the FDR group of short cross-links and the cross-links' peptide-level FDR; and the
+  // "All N parameters" dialog
   // (AllParametersDialog), made from OpenNuXL's option list of the OpenMS pin.
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right'
   import FdrInput from '$lib/components/FdrInput.svelte'
@@ -309,6 +310,20 @@
             options={choices('report:xl_fdr_groups')}
             onChange={(v) => form.setParam('report:xl_fdr_groups', v)} />
           <p class="text-xs text-muted-foreground">Short peptides with long adducts get an FDR of their own (auto: when they have enough decoys).</p>
+        </div>
+        <!-- the request's xlPeptideFdr (0 here, off: 1 there) -->
+        <div class="col-span-2 grid min-w-0 content-start gap-1">
+          <Label for="xl-peptide-fdr" class="text-xs">Cross-link peptide FDR</Label>
+          <FdrInput
+            id="xl-peptide-fdr"
+            off
+            class={fdrClass}
+            aria-describedby="xl-peptide-fdr-hint"
+            bind:value={() => form.value<number>('xlPeptideFdr'), (v) => form.setParam('xlPeptideFdr', v)} />
+          <p id="xl-peptide-fdr-hint" class="text-xs text-muted-foreground">
+            Also holds the cross-link PSMs to the FDR of their peptides (their peptide-level q-value), on top of the
+            cross-link FDR.
+          </p>
         </div>
       </div>
     {/if}

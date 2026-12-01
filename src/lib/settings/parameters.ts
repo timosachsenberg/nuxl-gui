@@ -16,7 +16,8 @@ export type ParamEntry = {
 
 /**
  * The search's own settings that the form keeps with OpenNuXL's parameters (presets save them, the example sets
- * them) but that the request sends apart (`settings.peptideFdr`, `settings.xlFdr`: fractions), never as parameters:
+ * them) but that the request sends apart (`settings.peptideFdr`, `settings.xlFdr`, `settings.xlPeptideFdr`: fractions),
+ * never as parameters:
  * the shim gives OpenNuXL its FDR options itself (docs/design.md §3).
  */
 export const SEARCH_SETTINGS = {
@@ -24,6 +25,11 @@ export const SEARCH_SETTINGS = {
   peptideFdr: 0.01,
   /** The cross-link PSMs' FDR (q-value cutoff). */
   xlFdr: 0.01,
+  /**
+   * The cross-link PSMs' peptide-level FDR (cutoff of their peptide-level q-value), 0: off (the request's 1, OpenNuXL's
+   * `report:xl_peptidelevel_FDR` default).
+   */
+  xlPeptideFdr: 0,
 } as const
 
 export type SearchSettingName = keyof typeof SEARCH_SETTINGS

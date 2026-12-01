@@ -181,6 +181,10 @@
             {#if hasXl}
               The search's cutoffs are {formatPercent(m.psmFdr)} ({formatQ(m.psmFdr)}) for peptides and
               {formatPercent(m.xlFdr)} ({formatQ(m.xlFdr)}) for cross-links: OpenNuXL estimates their FDRs apart.
+              {#if m.xlPeptideFdr < 1}
+                Cross-links also need a peptide-level q-value below {formatQ(m.xlPeptideFdr)} (the search's cross-link
+                peptide FDR, {formatPercent(m.xlPeptideFdr)}).
+              {/if}
             {:else}
               The search's cutoff is {formatPercent(m.psmFdr)} ({formatQ(m.psmFdr)}).
             {/if}

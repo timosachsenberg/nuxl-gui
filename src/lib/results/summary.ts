@@ -21,8 +21,11 @@ export interface RunOutputs {
   notes: string[]
   /** how long the run took; NaN: not recorded */
   seconds: number
-  /** the search's cutoffs (fractions): the peptide PSMs and the cross-link PSMs are filtered at these */
-  fdr: { peptide: number; xl: number }
+  /**
+   * the search's cutoffs (fractions): the peptide PSMs and the cross-link PSMs are filtered at these, the cross-link
+   * PSMs also by their peptide-level q-value at `xlPeptide` (1, none, in the records of searches before it existed)
+   */
+  fdr: { peptide: number; xl: number; xlPeptide: number }
   /**
    * the spectra of a Thermo .raw or Bruker .d input as mzML (the shim's FileConverter run after the search,
    * `nuxl/<stem>.spectra.mzML`, relative to the search folder), which the PSM view reads instead of the input; null:
@@ -58,7 +61,11 @@ export function parseOutputs(json: string): RunOutputs {
     percolator: r.percolator === true,
     notes: Array.isArray(r.notes) ? r.notes.filter((n): n is string => typeof n === 'string') : [],
     seconds: typeof r.seconds === 'number' ? r.seconds : NaN,
-    fdr: { peptide: fraction(fdr.peptide, 'peptide'), xl: fraction(fdr.xl, 'xl') },
+    fdr: {
+      peptide: fraction(fdr.peptide, 'peptide'),
+      xl: fraction(fdr.xl, 'xl'),
+      xlPeptide: fdr.xlPeptide === undefined ? 1 : fraction(fdr.xlPeptide, 'xlPeptide'),
+    },
     spectra: text(r.spectra),
   }
 }
@@ -83,6 +90,11 @@ export interface NuxlSummary {
   xlFdr: number
   /** the search's peptide FDR: the peptide PSMs count at q ≤ peptideFdr */
   peptideFdr: number
+  /**
+   * the search's peptide-level FDR of the cross-link PSMs: they count only with a peptide-level q-value below it
+   * (1: none; missing in the summaries of searches before it existed: none)
+   */
+  xlPeptideFdr?: number
   /** per input file: Percolator rescored its run */
   percolator: boolean[]
   /**

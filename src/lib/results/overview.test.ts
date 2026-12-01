@@ -219,5 +219,11 @@ describe('the FDRs of the overview', () => {
       ['Cross-link FDR', '5 % (q ≤ 0.05)'],
     ])
     expect(cutoffText(1)).toMatch(/^none/)
+    // the cross-links' peptide-level FDR only when it filters
+    expect(fdrFacts({ psmFdr: 0.01, xlFdr: 0.05, xlPeptideFdr: 1 })).toHaveLength(2)
+    expect(fdrFacts({ psmFdr: 0.01, xlFdr: 0.05, xlPeptideFdr: 0.01 }).map((f) => [f.name, f.value])[2]).toEqual([
+      'Cross-link peptide FDR',
+      '1 % (q ≤ 0.01)',
+    ])
   })
 })
