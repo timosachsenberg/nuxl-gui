@@ -3,6 +3,7 @@
 // copy of any such array. No row is ever turned into an object.
 
 import { columnDef } from './columns'
+import { passesCuration, peptideMarks, peptidePassesCuration, type CurationFilter } from './curation'
 import { naturalKey, parseAccession, scanNumber } from './display'
 import { passesPeptideQ, passesQ, peptideCounts, psmPasses, qLimit, qLimits, type Level, type ResultModel } from './model'
 
@@ -41,6 +42,8 @@ export type FilterState = {
   proteinFilter?: number
   /** PSMs: only those of this peptide. */
   peptideFilter?: number
+  /** PSMs: by their curation mark (`ResultModel.curation`); peptides: by the marks of their PSMs (curation.ts). */
+  curation: CurationFilter
 }
 
 /**
@@ -71,6 +74,7 @@ export function defaultFilters(): FilterState {
     minReplicatesInCondition: 0,
     hideContaminants: false,
     showDecoys: false,
+    curation: 'any',
   }
 }
 
@@ -206,7 +210,8 @@ function peptideMask(m: ResultModel, f: FilterState): Uint8Array {
  *   the peptide's kind: at `maxQ` for a peptide, at the search's `xlPeptideFdr` for a cross-link), `hideContaminants`
  *   (peptides that map only to contaminants), `showDecoys`, `proteinFilter`, `kind`, `adduct`, `nucleotide`.
  * - PSMs: `text`, `hideContaminants` and `adduct` through the peptide, `maxQ` (`maxXlQ` for a cross-link; PSM
- *   q-value, limited by `psmFdr` / `xlFdr`), `showDecoys`, `proteinFilter`, `peptideFilter`, `kind`, `nucleotide`.
+ *   q-value, limited by `psmFdr` / `xlFdr`), `showDecoys`, `proteinFilter`, `peptideFilter`, `kind`, `nucleotide`, `curation` (the
+ *   marks of `ResultModel.curation`).
  *
  * A row without a q-value passes `maxQ` at the search's cutoff only (`passesQ`): the search did not apply that FDR
  * to it, and a tighter cutoff cannot be shown to pass. A protein without PSMs within the PSM FDR never passes. The
@@ -241,6 +246,7 @@ export function applyFilters(m: ResultModel, level: Level, f: FilterState): Uint
     const limits = qLimits(m, f.maxQ, f.maxXlQ)
     const mask = peptideMask(m, f)
     const nucleotide = f.nucleotide
+    const marks = f.curation !== 'any' ? peptideMarks(m) : null
     for (let k = 0; k < pt.count; k++) {
       if (!mask[k] || (!f.showDecoys && pt.decoy[k])) continue
       const xl = pt.isXL[k] === 1
@@ -252,6 +258,7 @@ export function applyFilters(m: ResultModel, level: Level, f: FilterState): Uint
       )
         continue
       if (nucleotide && !m.peptide.nucleotides[k].split(',').includes(nucleotide)) continue
+      if (marks && !peptidePassesCuration(marks, k, f.curation)) continue
       out[kept++] = k
     }
     return out.slice(0, kept)
@@ -268,6 +275,7 @@ export function applyFilters(m: ResultModel, level: Level, f: FilterState): Uint
     if (!kindPasses(f.kind, isXL[i] === 1)) continue
     if (f.nucleotide && nucleotide[i] !== f.nucleotide) continue
     if (only !== undefined && k !== only) continue // an index that is no peptide matches nothing
+    if (f.curation !== 'any' && !passesCuration(m.curation[i], f.curation)) continue
     out[kept++] = i
   }
   return out.slice(0, kept)

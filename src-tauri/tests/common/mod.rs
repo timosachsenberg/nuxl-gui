@@ -51,36 +51,35 @@ pub fn fake_nuxl() -> PathBuf {
     }
 }
 
-/// The example `fake_nuxl`, which `cargo test` builds with the tests (into `<target>/<profile>/examples`,
-/// beside the tests' own `deps` folder).
+/// The example `fake_nuxl`, which `cargo test` builds with the tests (into `<target>/<profile>/examples`).
+/// The tests run from `<profile>/deps` (Cargo up to 1.99) or from deeper in `<profile>/build` (the build-dir
+/// layout of Cargo 1.100), so the `examples` folder is looked for above the test's own executable.
 pub fn fake_nuxl_exe() -> PathBuf {
     let test = std::env::current_exe().unwrap();
-    let profile = test.parent().and_then(Path::parent).unwrap();
-    let exe = profile
-        .join("examples")
-        .join(format!("fake_nuxl{}", std::env::consts::EXE_SUFFIX));
-    assert!(
-        exe.is_file(),
-        "{} is missing: run all of `cargo test` (or `cargo build --example fake_nuxl`)",
-        exe.display()
-    );
-    exe
+    let name = format!("fake_nuxl{}", std::env::consts::EXE_SUFFIX);
+    test.ancestors()
+        .skip(1)
+        .map(|dir| dir.join("examples").join(&name))
+        .find(|exe| exe.is_file())
+        .unwrap_or_else(|| {
+            panic!(
+                "examples/{name} is missing above {}: run all of `cargo test` (or `cargo build --example fake_nuxl`)",
+                test.display()
+            )
+        })
 }
 
 /// What [`fake_tools`] puts into its folder beside the fake OpenNuXL.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct FakeBundle {
-    /// `bin/FileConverter`, the fake's stand-in for OpenMS' FileConverter.
-    pub converter: bool,
     /// `dotnet/` (a .NET runtime's folder, empty) and `share/OpenMS/openms_thermo_bridge/managed/` (the Thermo
     /// bridge's managed part, empty): the bundle's parts that the tools' environment names.
     pub runtime: bool,
 }
 
 /// A folder `dir` laid out as the bundle (`resources/nuxl`): `bin/OpenNuXL` (the fake tool: a link to
-/// `tests/fake-nuxl.sh`, or a copy of the fake executable) and what `bundle` asks for beside it (FileConverter: a
-/// link of that name to the same script, or a copy of the executable of that name; the fake is the one or the
-/// other by the name it is started under). Returns the path of the fake OpenNuXL.
+/// `tests/fake-nuxl.sh`, or a copy of the fake executable) and what `bundle` asks for beside it. Returns the path of
+/// the fake OpenNuXL.
 pub fn fake_tools(dir: &Path, bundle: FakeBundle) -> PathBuf {
     let bin = dir.join("bin");
     fs::create_dir_all(&bin).unwrap();
@@ -98,9 +97,6 @@ pub fn fake_tools(dir: &Path, bundle: FakeBundle) -> PathBuf {
         target
     };
     let tool = place("OpenNuXL");
-    if bundle.converter {
-        place("FileConverter");
-    }
     if bundle.runtime {
         fs::create_dir_all(dir.join("dotnet/host/fxr")).unwrap();
         fs::create_dir_all(dir.join("share/OpenMS/openms_thermo_bridge/managed")).unwrap();

@@ -1,12 +1,12 @@
 # NuXL desktop: design
 
 A desktop application for protein–nucleic acid cross-link searches with **OpenNuXL** of OpenMS, built as ProSE
-desktop (timosachsenberg/prose-gui) is built: Tauri 2 around the OS webview, the native `OpenNuXL` tool (with
-`PercolatorAdapter` for the score recalibration, and `FileConverter` for the spectra of `.raw` and `.d` inputs) as
-the only native code, with the .NET runtime that OpenMS' Thermo reader runs on, a small Rust shim that starts the
-tools and reads nothing it need not, and the Svelte 5 / Tailwind / shadcn-svelte screens of ProSE desktop. The tool
-stays the source of truth; the app's only network connection is the new-version check (§7); files are read where
-they are and never copied (the spectra of a `.raw` or `.d` input are converted to mzML in the search folder, §2).
+desktop (timosachsenberg/prose-gui) is built: Tauri 2 around the OS webview, the native `OpenNuXL` tool (which
+recalibrates its scores with the Percolator built into OpenMS, in its own process) as the only native code, with the .NET runtime that OpenMS' Thermo
+reader runs on, a small Rust shim that starts the tools and reads nothing it need not, and the Svelte 5 / Tailwind /
+shadcn-svelte screens of ProSE desktop. The tool stays the source of truth; the app's only network connection is the
+new-version check (§7); files are read where they are and never copied (OpenNuXL keeps the spectra of its PSMs, their
+peaks filtered, as a QPX mz view in the search folder for the PSM view: `-out_qpx`, §2).
 
 This repository started as a copy of prose-gui 0.1.4 (commit 5ed55d7); everything ProSE-specific is replaced.
 OpenNuXL's options and outputs are those of OpenMS `develop` (pinned in `native/OPENMS_COMMIT`).
@@ -18,11 +18,11 @@ OpenNuXL's options and outputs are those of OpenMS `develop` (pinned in `native/
 | Tool | `ProSE`, all inputs in one run, pooled FDR | `OpenNuXL`, **one run per input file**, run one after the other; FDR per file |
 | Inputs | `.mzML`, `.mzML.gz` | `.mzML` and Thermo `.raw` files, Bruker timsTOF `.d` folders, all read by OpenNuXL itself (OpenMS built with `WITH_THERMO_RAW` and `WITH_OPENTIMS`; the bundle has the .NET runtime for `.raw`, `native/README.md`) |
 | Outputs | QPX Parquet | idXML (all hits, and FDR-filtered cross-links and peptides) and TSV reports |
-| Rescoring | Percolator + PeptDeep | Percolator (built into OpenMS, through `PercolatorAdapter`); OpenNuXL skips it below 1000 PSMs |
+| Rescoring | Percolator + PeptDeep | Percolator (built into OpenMS, in OpenNuXL's process: `-percolator_backend builtin`, OpenMS#10843); OpenNuXL skips it below 1000 PSMs |
 | Decoys | ProSE's | always OpenNuXL's own (prefix `DECOY_`): its FDR, filtered outputs and Percolator exist only with them, so a database's own decoys are left out of `database.fasta` (with a note) |
 | Settings | enzyme, tolerances, modifications, FDR, ... | the same plus the **NuXL preset** (cross-linking protocol: RNA-UV (U), DNA-UV, RNA-DEB, ...), the longest nucleotide adduct (`NuXL:length`), scoring (`fast`/`slow`), cross-link FDR |
 | Results | proteins, peptides, PSMs, QC, open-search panels | the same levels, each PSM marked **cross-link or peptide**, with its **adduct**, its **cross-linked residue** (localization) and NuXL's own fragment annotation; Proteins show the cross-linked sites |
-| PSM view | observed vs PeptDeep prediction | observed peaks (read from the input mzML when the file is there; of a `.raw` or `.d`, from the mzML of its spectra the search wrote) with NuXL's annotation (shifted ions, marker ions); mirror against the theoretical b/y ions |
+| PSM view | observed vs PeptDeep prediction | observed peaks (the QPX mz view of each run, which OpenNuXL writes with `-out_qpx`, as ProSE its own; any kind of input) with NuXL's annotation (shifted ions, marker ions); mirror against the theoretical b/y ions |
 
 The inputs in New search (`src/lib/search/files.ts`, `form.svelte.ts`): "Add files" opens a file dialog for mzML
 and `.raw` files, "Add .d folders" a folder dialog of its own (a file dialog cannot pick folders on Windows and
@@ -38,7 +38,21 @@ the sum of its `analysis.*` files, and neither a spectrum count (nothing of them
 
 ## 2. The search folder
 
-A search lives in `<app data>/searches/<id>/` (`<id>.partial/` while it runs), as in ProSE desktop:
+A search lives in `<searches>/<id>/` (`<id>.partial/` while it runs), as in ProSE desktop. `<searches>` is the
+searches folder: `<app data>/searches`, unless the user chose a folder of their own for the searches to come, e.g. on
+a drive with more room (`location.rs`; New search and History show the folder under their title with "Change…" and,
+for a folder of the user's, "Use the default folder": `SearchesFolder.svelte`, through `searches_location`,
+`choose_searches_folder` and `use_default_searches_folder`). The choice is kept in
+`<app data>/searches-folder.json` (`{ "folder": <path>, "previous": [<path>, ...] }`). The folder dialog is the shim's
+(the page never names a path), and the shim takes a folder only when it is empty or holds searches of the app only
+(besides hidden files and `desktop.ini`/`Thumbs.db`), is not inside a searches folder, and takes files; else it says
+why. New searches and opened projects go to the current folder; History lists the searches of every folder the app has
+kept them in (the current one, `<app data>/searches`, and those chosen before that still held searches when another
+was chosen), and the commands find a search by its id in them, in that order. So the searches saved so far stay where
+they are and in History, and a search moved by hand (the app closed) from one of these folders to another is found
+there. In a folder of the user's, History lists only the folders that are searches (`search.json` or `inputs.json` in
+them), the startup sweep removes only partial folders that have the app's lock file, and Delete removes only a search:
+nothing else the user puts there is ever listed, swept or deleted. The folder cannot be changed while a search runs.
 
 - `inputs.json`: the inputs in order, `[{ id, index, link, stem, name, path }]` (`args.rs` `InputRecord`); `link`
   is `<n>__<name>` (a symbolic link to the user's file or `.d` folder in the folder; on Windows the user's own path
@@ -49,19 +63,24 @@ A search lives in `<app data>/searches/<id>/` (`<id>.partial/` while it runs), a
   (a name too long for the outputs, a clash with an earlier `.d`) is refused with what to rename.
 - `database.fasta` (the user's FASTA with the cRAP contaminants, `CON__` accessions, and without decoys of its own) or `database.json`
   (`{ "path": ... }`, the user's FASTA searched as it is).
-- `nuxl.log`: the tools' output of all runs, OpenNuXL's and FileConverter's (each run starts with a
-  `$ <command line>` line).
+- `nuxl.log`: OpenNuXL's output of all runs (each run starts with a `$ <command line>` line).
 - `nuxl/` with OpenNuXL's outputs of input `k`, all named after the input's stem `<stem>`:
   - `<stem>.idXML` (`-out`: every PSM, targets and decoys, before any FDR filter);
   - `<stem>.tsv` (`-out_tsv`: OpenNuXL's report, one row per spectrum's top hit);
   - what OpenNuXL derives from `-out`: `<stem>_<q>_peptides.idXML`, `<stem>_<q>_XLs.idXML`,
     `<stem>_proteins<q>_XLs.tsv`, and after Percolator the same with `_perc_` (`<stem>_perc_<q>_XLs.idXML`, ...)
     and `<stem>_perc.tsv`; `<q>` is the threshold with four decimals (`1.0000`, `0.0100`).
-  - of a `.raw` or `.d` input, `<stem>.spectra.mzML`: its spectra as indexed mzML, which the shim's FileConverter run
-    writes after the input's run (§3) for the PSM view (§5). FileConverter writes `<stem>.spectra.tmp.mzML`, which
-    the shim renames when it has ended successfully, and removes when it has not. A conversion that fails, or a
-    bundle without FileConverter, does not fail the search: `spectra` is `null` and a note says "The PSM view shows
-    the annotated peaks only: the spectra of <name> could not be converted (…)."
+  - `<stem>.mz.parquet`: the QPX mz view of the MS2 spectra of the run's PSMs (every PSM of `-out`, one row per
+    native ID, its peaks as the input has them, filtered: the 100 most intense per 100 Th and every annotated one;
+    columns and footer as ProSE's, `QPXDatasetExport::mzView`; zstd, row groups of 256 rows; footer keys
+    `nuxl_peak_window`, `nuxl_peak_top`, `nuxl_peak_annotated`) for the PSM view (§5), whatever the input. OpenNuXL
+    writes it with `-out_qpx <search folder>/nuxl` after its other outputs, reading the input once more, into
+    `nuxl/runs/<basename of -in>.mz.parquet` (named after the link, or the user's own path on Windows); the shim
+    moves it to `<stem>.mz.parquet` when the run has ended (`run.rs` `take_mz_view`) and removes `runs/`. OpenNuXL
+    that cannot write it warns (`-out_qpx: <why>`) and ends successfully: the search does not fail, `mz` is `null`
+    and a note says "The PSM view shows the annotated peaks only: the spectra of <name> could not be kept (<why>)."
+    A few MB per thousand PSMs (ProSE's measured 2.8), where the mzML of all spectra that versions before 0.9
+    converted a `.raw` or `.d` into (`<stem>.spectra.mzML`, FileConverter) was about as large as the input.
   - `<stem>.outputs.json`, written by the shim when the run of input `k` has ended successfully — the reader's
     only way to find the derived files (it never guesses their names):
 
@@ -74,7 +93,7 @@ A search lives in `<app data>/searches/<id>/` (`<id>.partial/` while it runs), a
       "proteins": "nuxl/<stem>_perc_proteins0.0100_XLs.tsv",
       "report": "nuxl/<stem>_perc.tsv",
       "percolator": true,
-      "spectra": "nuxl/<stem>.spectra.mzML",
+      "mz": "nuxl/<stem>.mz.parquet",
       "notes": ["Too few PSMs for score recalibration. Skipped."],
       "seconds": 12.3,
       "fdr": { "peptide": 0.01, "xl": 0.01, "xlPeptide": 1.0 }
@@ -90,26 +109,34 @@ A search lives in `<app data>/searches/<id>/` (`<id>.partial/` while it runs), a
     then the shim leaves that warning out), and the shim's note when the database's own decoys were left out. `fdr` are the search's cutoffs as the request gave them
     (`settings.peptideFdr`, `settings.xlFdr`, `settings.xlPeptideFdr`, fractions): OpenNuXL ran without filtering,
     so the results view filters the peptide PSMs and the cross-link PSMs at these (`xlPeptide`, the cross-link PSMs'
-    peptide-level cutoff, is absent in the records of searches before it existed: the reader takes 1, none). `spectra` is the converted spectra of a `.raw` or `.d`
-    input, relative to the search folder; `null` (or absent, which the reader takes the same) for an mzML input,
-    which is read where it is, and for spectra that could not be converted. `seconds` is OpenNuXL's run alone,
-    without the conversion.
+    peptide-level cutoff, is absent in the records of searches before it existed: the reader takes 1, none). `mz` is
+    the run's mz view, relative to the search folder; `null` when OpenNuXL could not write it. A search of an app
+    before 0.9 has no `mz` (the reader takes the peaks from the input mzML then), and of a `.raw` or `.d` input
+    `spectra`: the mzML its spectra were converted into (`null` when that failed). `seconds` is OpenNuXL's run, the
+    mz view included.
 - OpenNuXL also writes a debug table beside its `-in` in every run, `<-in>.ambiguous_masses.csv`
   (`calculateNucleotideTags_`; of a `.d`, beside the folder, not in it): through a link it is in the search folder;
   with the user's own path (Windows) it is beside the user's input. The shim removes it after each run, unless a file of that name was there before the run
   (OpenNuXL overwrites that one; the shim leaves it).
 - `search.json` and `proteins.fasta`: History's record and the identified proteins, as in ProSE desktop.
+- `curation.json` (once the user marks a PSM or gives it a note): the user's curation, `{ "schema": 1, "psms": [{ file,
+  spectrum, peptide, adduct, charge, mark?, note? }] }` with `mark` `accepted` or `rejected` and `note` one line of
+  text, at least one of them (`src/lib/results/curation.ts`), each PSM
+  named by its file's name, native ID, ProForma, adduct and charge (not its row). The results view reads it through
+  `read_search_file` and replaces it whole through `save_curation` (`history.rs`: a saved search, JSON of this
+  shape, at most 64 MB). A project holds it; marks of PSMs the result does not have are kept as they are.
 
 Show search folder (the Export menu, History's rows, the Overview, which also shows the path: `search_folder`) opens
 the system's file manager at the folder of a search, by its id (`show_search_folder`, `history.rs` `show_folder`;
 the page never names a path): the opener plugin's `reveal_item_in_dir`, called from Rust only (the plugin is not
 registered, the page has none of its commands), which selects the folder in `searches/` (Finder, Explorer; Linux: the
-file manager's `org.freedesktop.FileManager1` on D-Bus, else the desktop portal, else `xdg-open` of the folder).
+file manager's `org.freedesktop.FileManager1` on D-Bus, else the desktop portal, else `xdg-open` of the folder,
+waited for up to 5 s: an exit status other than 0, e.g. 3 without a file manager, is an error that names the folder).
 
 A project (`.nuxl`, `project.rs`, `history.ts` `leftOut`) holds the folder but `database.fasta`, `database.json`,
-`nuxl.log` and the converted spectra (`nuxl/<stem>.spectra.mzML`, `.spectra.tmp.mzML`: about as large as the
-input, they would make most such projects too large for a zip without zip64). A search opened from a project shows
-the annotated peaks only.
+`nuxl.log` and, of a search before 0.9, the converted spectra (`nuxl/<stem>.spectra.mzML`, `.spectra.tmp.mzML`:
+about as large as the input, they would make most such projects too large for a zip without zip64). The mz views go
+with it: a search opened from a project shows the observed peaks (one before 0.9 the annotated peaks only).
 
 ## 3. The command line of one run
 
@@ -120,6 +147,7 @@ OpenNuXL -in <link or path> -database <database.fasta or the user's FASTA> -out 
          -out_tsv nuxl/<stem>.tsv -threads <n>
          -report:peptideFDR 0 -report:xlFDR 1.0 <fdr> -report:xl_peptidelevel_FDR 1.0 <peptide-level fdr>
          -percolator_backend builtin|none   (none: rescoring off)
+         -out_qpx <search folder>/nuxl      (the QPX mz view of the PSMs' spectra for the PSM view, §2)
          <the allowlisted parameters of the form>
 ```
 
@@ -135,7 +163,8 @@ OpenNuXL -in <link or path> -database <database.fasta or the user's FASTA> -out 
   through OpenMS' `FileHandler` (the pin includes OpenMS#10816), so the app converts nothing before the search.
 - `NuXL:decoys` is never passed (OpenNuXL's FDR needs its decoys), nor `-percolator_executable` (empty, it would turn
   the built-in Percolator off too). `precursor:isotopes` is an integer list.
-- `-in`, `-database`, `-out*`, `-threads`, `-report:*FDR*`, `-percolator_*`, `NuXL:decoys`, `output_folder`,
+- `-in`, `-database`, `-out*` (`-out_qpx` among them), `-qpx_peak_*` (the mz view's filter keeps OpenNuXL's
+  defaults, ProSE's), `-threads`, `-report:*FDR*`, `-percolator_*`, `NuXL:decoys`, `output_folder`,
   `NuXL:presets_file`, `ThermoRaw_executable`, `NET_executable` are the shim's own and never come from the form.
 
 The request (`args.rs` `SearchRequest`, camelCase JSON from `src/lib/desktop.ts`):
@@ -149,25 +178,12 @@ The request (`args.rs` `SearchRequest`, camelCase JSON from `src/lib/desktop.ts`
 `rescore` false gives `-percolator_backend none`. `peptideFdr`, `xlFdr` and `xlPeptideFdr` are fractions in (0, 1];
 `xlPeptideFdr` (the cross-link PSMs' peptide-level FDR) defaults to 1, none (the form's "off").
 
-After the run of a `.raw` or `.d` input has ended successfully, the shim converts its spectra with the
-`FileConverter` beside OpenNuXL (`args.rs` `conversion_args`), in the same working directory, with the same `-in`:
+OpenNuXL reads the input once more for the mz view after its other outputs (as ProSE does), with the readers and
+defaults of its search, so the native IDs are those of its PSMs (Thermo `controllerType=0 controllerNumber=1 scan=N`,
+Bruker `frame=F scan=S precursor=P`). Its annotation is on the peaks as the input has them (OpenNuXL does not move
+fragments to their 1+ m/z), so every annotated peak keeps its place in the view.
 
-```
-FileConverter -in <link or path> -out <search folder>/nuxl/<stem>.spectra.tmp.mzML -out_type mzML -threads <n>
-              -process_lowmemory -zstd_compression
-              -RawToMzML:reader inprocess   (.raw: Thermo's RawFileReader, as OpenNuXL reads it; FileConverter's
-                                             default on Windows is ThermoRawFileParser, which is not bundled)
-              -bruker:load_ms1 false        (.d: the MS2 spectra OpenNuXL searches; the MS1 frames are most of a run)
-```
-
-`-out` is the absolute path in the `.partial` folder. Never `-lossy_compression` (MS-Numpress, which the PSM view
-does not read). FileConverter reads with the readers and defaults OpenNuXL uses, so the native IDs match (Thermo
-`controllerType=0 controllerNumber=1 scan=N`, Bruker `frame=F scan=S precursor=P`). It runs as OpenNuXL does: its
-`$ <command line>` in `nuxl.log`, ended by cancel in the same way, its exit as in a failure of OpenNuXL ("FileConverter
-ended with exit code 6"), which here becomes the note of §2.
-
-The tools' environment (`tool.rs` `command_with`; OpenNuXL, FileConverter and the version probe, and the
-PercolatorAdapter OpenNuXL starts inherits it): always `OPENMS_DISABLE_UPDATE_CHECK=ON` and, unless the user set it,
+The tool's environment (`tool.rs` `command_with`; OpenNuXL and the version probe): always `OPENMS_DISABLE_UPDATE_CHECK=ON` and, unless the user set it,
 `OPENBLAS_NUM_THREADS=1`; on macOS without the `DYLD_*` search variables. When the bundle has its .NET runtime
 (`<tool dir>/../dotnet`): `DOTNET_ROOT` names it, `DOTNET_ROOT_X64`, `DOTNET_ROOT_ARM64` and `DOTNET_ROOT(x86)` are
 removed, and `DOTNET_ROLL_FORWARD=Major` (the Thermo bridge targets .NET 8, the bundle has 10),
@@ -175,9 +191,9 @@ removed, and `DOTNET_ROLL_FORWARD=Major` (the Thermo bridge targets .NET 8, the 
 bridge's managed part (`<tool dir>/../share/OpenMS/openms_thermo_bridge/managed`), `OPENMS_THERMO_MANAGED_DIR` names
 it. A tool without these folders (a build tree's, `NUXL_TOOL`) keeps the user's environment for them.
 
-The packaged app's `--smoke-test` reports, beside the tool's version, whether PercolatorAdapter and FileConverter are
-beside it (`percolatorAdapter`, `fileConverter`) and whether the bundle has `dotnet/` and the managed part
-(`dotnet`, `thermoBridge`); it fails without PercolatorAdapter or FileConverter.
+The packaged app's `--smoke-test` reports, beside the tool's version, whether the bundle has `dotnet/` and the managed
+part (`dotnet`, `thermoBridge`); it fails when the tool cannot be used. (The bundle has no PercolatorAdapter since
+OpenNuXL rescores in its own process, OpenMS#10843.)
 
 ## 4. Progress
 
@@ -189,9 +205,9 @@ its percentages —, post-processing, FDR, Percolator). Labels as in ProSE deskt
 "Scoring <name> (2 of 3)... this step 45 %" (the percentage of the scoring step, which OpenNuXL reports; the bar and the percentage beside it are the whole search's), "Percolator: <name> (2 of 3)...". The autotune's own load of the spectra (the filter `spectrumclusterfilter`,
 before `IDFilter excludes <n> spectra.`) is part of the autotune.
 The reading of the spectra is the reader's load, whichever it is: `loading mzML`, `Loading Thermo RAW file` (`.raw`),
-`Loading DDA-PASEF data` (`.d` of TDF data) or `Loading frames` (TSF). The conversion of a `.raw` or `.d` input's
-spectra after its run (§3) ends that run's part of the bar: "Preparing the spectra of <name> for the PSM view (2 of
-3)...".
+`Loading DDA-PASEF data` (`.d` of TDF data) or `Loading frames` (TSF). The mz view after the other outputs
+(`-out_qpx: reading spectra`, §2) ends that run's part of the bar: "Preparing the spectra of <name> for the PSM view
+(2 of 3)..."; the reading of the input for it moves nothing.
 
 ## 5. Results (the front end)
 
@@ -228,27 +244,99 @@ spectra after its run (§3) ends that run's part of the bar: "Preparing the spec
   else leaves opening a structure to the user. The viewer downloads the model, never the app (§7 stays its one
   connection). Labels start with the structure's residue so that another numbering shows; the PyMOL script checks
   the residues too;
-- the peaks of a PSM's spectrum come from the input mzML (by its index, else by scanning a file of at most 256 MB),
-  read through `read_search_file` by byte range; arrays uncompressed, zlib or zstd (plain, byte-shuffled,
-  dictionary-encoded, as OpenMS develop writes them), not MS-Numpress; when the file cannot be read (moved, an imported project), the
-  PSM view shows the peaks NuXL annotated (`fragment_annotation`) only, and says why;
-- of a `.raw` or `.d` input, the peaks come from the mzML of its spectra that its `outputs.json` names (`spectra`, a
-  file of the search folder read by its relative name), matched by native ID; the input itself (a vendor file, a
-  folder) is never read, and its link or path is not probed (`read_search_file` serves inputs only when they are
-  `.mzML`). Without `spectra` (the conversion failed) the PSM view says that the spectra of <name> were not
-  converted; with `spectra` but no file (an imported project) that a project leaves them out; both show the
-  annotated peaks only;
+- the PSM view marks the PSM's precursor in the spectrum at its m/z (the identification's `MZ`, which the header
+  shows), whether a peak is there or not: a dashed line through the upper half, a triangle and "precursor 2+" at its
+  top, which the peak labels keep clear of; the m/z axis reaches it, and it is part of the exported SVG. NuXL's
+  annotated precursor peaks (`[M+2H]++`, with their losses and nucleotide shifts) are shown unless the toolbar's
+  "precursor" is switched off;
+- the peaks of a PSM's spectrum come from its run's mz view (`outputs.json` `mz`, a file of the search folder read
+  through `read_search_file` by byte range: its footer, the `id` column of its row groups once, then the row group of
+  the PSM's native ID; `parquet.ts`, ProSE desktop's reader, hyparquet with zstd), checked against the PSM's RT (of
+  several spectra of one native ID the view has the first's); the input is never read. The PSM view says that the
+  peaks are filtered ("Showing the top 100 peaks per 100 m/z, plus every peak NuXL annotated", from the footer). When
+  there is no view (`mz` null: OpenNuXL could not write it; the file gone or unreadable) the PSM view shows the peaks
+  NuXL annotated (`fragment_annotation`) only, and says why;
+- of a search of an app before 0.9 (no `mz`): from the input mzML (by its index, else by scanning a file of at most
+  256 MB), by byte range; arrays uncompressed, zlib or zstd (plain, byte-shuffled, dictionary-encoded, as OpenMS
+  develop writes them), not MS-Numpress; of a `.raw` or `.d` input from the mzML of its spectra that its
+  `outputs.json` names (`spectra`), matched by native ID, the input itself (a vendor file, a folder) never read
+  (`read_search_file` serves inputs only when they are `.mzML`). When the file cannot be read (moved, an imported
+  project, a conversion that failed), the PSM view shows the annotated peaks only, and says why;
 - the Spectrum column, the PSM view and the names of saved SVGs call a spectrum by the number of its native ID's
   `scan=` term (Thermo: `scan=4711` is 4711), `spectrum=` or `index=`; of a Bruker ID by its `precursor=` (the
   `scan=` of `frame=12 scan=301 precursor=4711` is a mobility scan that other precursors share), and one without a
   precursor by its scan ("frame 12, scan 301").
+
+### The spectral library (DIA-NN TSV)
+
+Export › "Spectral library (DIA-NN TSV)…" (`LibraryDialog.svelte`, `src/lib/results/library/`) is a TypeScript port
+of nuxl-app's `src/nuxl2dia.py` (NuXL Team; NuXLDIA, github.com/timosachsenberg/NuXLDIA; BSD-3, Copyright OpenMS Inc.),
+run in the page on the PSMs the reader has (`tables.psms`, with NuXL:score and the hit's `IM` kept for it in
+`psms.xl.nuxlScore` and `psms.xl.ccs`), so that it works for imported projects too (no spectra needed).
+
+As nuxl2dia.py:
+- targets only: a hit whose proteins are all decoys is left out (one with a target protein too stays, its ProteinId
+  naming both);
+- cross-links only when localized: NuXL:best_localization_score > 0 (0 and none are left out, and counted);
+- one cross-link per (peptide, NuXL:NA, charge), the best localization score, then the best NuXL:score; one peptide
+  per (modified peptide, charge), the best NuXL:score (the oxidised and the plain peptide stay apart); the peptide is
+  the TextExporter's (OpenMS' notation) without OpenNuXL's adduct modification, so two localizations of an adduct are
+  one entry; the cross-links first, by localization score, then the peptides, by NuXL:score;
+- ModifiedPeptideSequence: OpenMS' notation with `(Oxidation)` and `(Carbamidomethyl)` as `(UniMod:35)`, `(UniMod:4)`,
+  every other modification as OpenMS writes it, the adduct as `[<NuXL:NA>]` after its residue, before it when the
+  residue has another modification (`PE[U]M(UniMod:35)K`, nuxl2dia.py's rule for its TextExporter input), a leading
+  dinucleotide in alphabetical order (`UC-H3N1` is `CU-H3N1`, as NuXLDIA's DIA-NN declarations have them);
+  PeptideSequence the residues; PrecursorMz, PrecursorCharge and AverageExperimentalRetentionTime (s) the PSM's;
+  PrecursorIonMobility 1/K0 from the CCS (Mason–Schamp, N2, 305 K, nuxl2dia.py's constants), empty without; ProteinId
+  the accessions, `;`-separated;
+- the fragments: the b and y ions of `fragment_annotation` (shifted ones and those with losses included; a, c, x, z,
+  precursor, immonium, marker and internal ions left out), at the annotated m/z and NuXL's relative intensity, with
+  the peak's charge and NuXL's label as Annotation; a precursor without one is left out;
+- the columns in nuxl2dia.py's order; numbers in full (the shortest text that reads back as the same double).
+
+Decisions where it differs:
+- **The PSMs**: the search's within the dialog's own peptide and cross-link FDR (`psmPasses`: a peptide PSM by its
+  peptide-level q-value too), each 1 % at first (the usual library FDR; nuxl-app reads Percolator's 1 % files only),
+  or the search's tighter cutoff; never looser than the search's ("A looser cutoff needs a new search"). The tables'
+  filters do not count: a library is the whole search's (the PSM table starts at cross-links only). The file name
+  says the FDRs (`<name>_library_pep1%_xl1%.tsv`). Rescored and RDDF identifications are not offered.
+- **FragmentLossType** (nuxl2dia.py writes `FragmenLossType`, which DIA-NN ignores, and leaves it empty but for
+  shifted ions; an empty value would read as an unknown loss): `noloss`, `H2O` for one `-H2O1`, `NH3` for one
+  `-H3N1`, `unknown` for any other loss or several and for every ion shifted by a nucleotide (fragment): an apostrophe
+  ion (`y9+C'-NH3`) or any `+<shift>` (`+U`, `+C-NH3`, `+tU-H2S` of 4SU, which nuxl2dia.py's `+C/+U/+G/+A` rule
+  misses). DIA-NN has no loss classes of its own for these.
+- **The adduct in the sequence**: OpenNuXL of the pin writes a localized adduct as a modification of its residue
+  (`K(NuXL:C-H3N1)DIHPK`); it becomes the bracket at that residue, never a second one. On a residue with a
+  modification already OpenNuXL merges the two (`M(NuXL:U-H2O1~Oxidation)`): the bracket is the adduct, the other
+  modification stays the residue's (`[U-H2O1]M(UniMod:35)`, also in the deduplication). Where it could not merge, it
+  writes the adduct's mass as a mass delta (`K[+306.0253]`): within 0.01 Da of NuXL:NA_MASS_z0 that is the bracket.
+  An `IM` of 0 (a spectrum OpenNuXL could not convert) is no ion mobility.
+- **iRT**: an optional reference (MSFragger/EasyPQP `library.tsv`, also gzipped; RT `RT` or
+  `AverageExperimentalRetentionTime`, iRT `iRT` or `NormalizedRetentionTime`, as nuxl2dia.py): a straight
+  least-squares line of its iRT over its retention time, applied to NuXL's retention times. Linear only (nuxl-app's
+  piecewise mode falls back to linear without pwlf); the right slope (nuxl2dia.py's fallback without scipy divides
+  the sample covariance by the population variance).
+- **DIA-NN's declarations**: beside the TSV, `<stem>_diann_mods.txt` (`save_text_with_companion`, `export.rs`): one
+  `--mod <name>,<mass>` per adduct in the library's brackets, 6 decimals, the mass OpenNuXL computed
+  (NuXL:NA_MASS_z0), else from the name and the protocol's nucleotide formulas (nucleotides less a water per bond,
+  then the formulas added or lost; checked against NuXLDIA's `declare_mod_UV_UCGA_ext.txt`, all 99). The dialog
+  shows them with Copy. A companion that exists writes nothing: the shim keeps the chosen file and the dialog asks
+  "Replace <name>?"; Replace writes both there (`replace: true`, no second save dialog). Without cross-links no file.
+- ProteinId names each accession once; integers are written without nuxl2dia.py's `.0`; of PSMs of a peptide with
+  the same best score the first is kept (nuxl2dia.py's unstable pandas sort keeps any).
+
+Parity (`library.parity.test.ts`): 45 cross-link and 30 peptide rows of NuXLDIA's timsTOF TextExporter output through
+the real nuxl2dia.py and through the port give the same precursors and, but for two tied peptides, the same rows, in
+the same order, with the differences above only (and the last bit of a double that pandas' fast parser rounds
+differently). Questions for DIA-NN and NuXL experts: `docs/library-open-questions.md`. No OpenSWATH variant: OpenMS'
+TargetedFileConverter cannot read the bracket names (AASequence takes a bracket as a mass).
 
 ## 6. Left out (for now)
 
 PeptDeep; open search; pooled FDR over files; OpenNuXL's `optimize`, `RTpredict` and `pcrecalibration` filters;
 custom presets files. Inputs: `.mzML.gz` and zipped `.d` folders (`.d.zip`: unpack them first), `.d` folders without
 timsTOF data (Agilent, Waters), Waters `.raw` folders and mzPeak (which OpenNuXL reads, but the app does not take);
-the converted spectra of `.raw` and `.d` inputs in projects.
+the converted spectra of searches before 0.9 in projects.
 
 ## 7. The new-version check
 
@@ -267,8 +355,9 @@ timeout, HTTP errors and GitHub's rate limit, 403/429, an answer that is not JSO
   is read out): Download (hides it for this start only), Not now (localStorage `nuxl.updateDismissed`: no banner
   again for that version, one for a newer). No banner either when, while it waited for GitHub, the setting was turned
   off or "Check for updates" was clicked (that check shows its own result). Errors are silent.
-- The About menu (AboutMenu.svelte, ⓘ in the top bar): the app's and OpenNuXL's versions, "Check for updates" with
-  its result in place, and the setting. A Download that cannot open the page says so where it was clicked (banner or
+- The About menu (AboutMenu.svelte, ⓘ in the top bar): the app's and OpenNuXL's versions (when OpenNuXL cannot be
+  run, `tool_info`'s error in full: how it ended, the tool, its last output), "Check for updates" with its result in
+  place, and the setting. A Download that cannot open the page says so where it was clicked (banner or
   panel); a new check or Not now clears it.
 - The release page opens in the system's browser through the shim, `open_release_page(version)`
   (`src-tauri/src/update.rs`): the version must be digits and dots (`major.minor.patch`); the URL

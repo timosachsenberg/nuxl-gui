@@ -1,8 +1,8 @@
 # Native tools and Tauri toolchain
 
-The NuXL desktop app (Tauri 2) runs OpenNuXL of OpenMS, with PercolatorAdapter for its score recalibration and
-FileConverter for the spectra of Thermo .raw and Bruker .d inputs, as its only native code (plus the .NET runtime
-that OpenMS's Thermo reader hosts). This directory holds the tooling for the two things the app needs: a user-space
+The NuXL desktop app (Tauri 2) runs OpenNuXL of OpenMS, which recalibrates its scores with the Percolator built into
+OpenMS in its own process, as its only native code (plus the .NET runtime that OpenMS's Thermo reader hosts); OpenNuXL keeps the spectra of its PSMs for
+the PSM view itself (`-out_qpx`, the QPX mz view). This directory holds the tooling for the two things the app needs: a user-space
 toolchain for the Tauri and Rust side, and a native OpenMS build of the tools, bundled with their libraries and data.
 (It started as ProSE desktop's, whose toolchain sections below are unchanged.)
 
@@ -107,8 +107,8 @@ and a webview under Xvfb, for example a minimal Tauri 2 app built with
 
 ## Native OpenMS build
 
-`scripts/build-openms.sh <openms-src> <build-dir>` configures and builds libOpenMS, `OpenNuXL`,
-`PercolatorAdapter`, `FileConverter` and what their tests run, with the host toolchain (outside `in-env.sh`):
+`scripts/build-openms.sh <openms-src> <build-dir>` configures and builds libOpenMS, `OpenNuXL`
+and what its tests run, with the host toolchain (outside `in-env.sh`):
 
 ```bash
 native/scripts/build-openms.sh <OpenMS checkout> <OpenMS checkout>/build
@@ -119,7 +119,7 @@ binary cache (`VCPKG_BINARY_CACHE`, default `/scratch/sachsenb/vcpkg-bincache-na
 directory does not rebuild the dependencies. `JOBS` (default 100) sets the parallelism. Notes on the
 configuration:
 
-- `WITH_THERMO_RAW=ON`: OpenNuXL and FileConverter read Thermo `.raw` files in process, through
+- `WITH_THERMO_RAW=ON`: OpenNuXL reads Thermo `.raw` files in process, through
   [openms-thermo-bridge](https://github.com/OpenMS/openms-thermo-bridge) (v1.0.0, fetched by CMake's FetchContent):
   a native library (`libopenms_thermo_bridge.so`/`.dylib`, `openms_thermo_bridge.dll`), which libOpenMS links,
   hosts the bridge's managed half (`ThermoWrapperManaged.dll` with Thermo's RawFileReader assemblies, net8.0) in a
@@ -135,14 +135,13 @@ configuration:
 - `ENABLE_UPDATE_CHECK=OFF`: an OpenMS tool otherwise contacts `openms-update.cs.uni-tuebingen.de` once a day
   (and waits up to 5 s for it when offline), and the tools make no network contact (the app's only one is its own
   new-version check, docs/design.md §7). The app also runs OpenNuXL
-  with `OPENMS_DISABLE_UPDATE_CHECK=ON` (`src-tauri/src/tool.rs`), for a tool from `NUXL_TOOL` or the PATH, and
-  the PercolatorAdapter it starts inherits it.
+  with `OPENMS_DISABLE_UPDATE_CHECK=ON` (`src-tauri/src/tool.rs`), for a tool from `NUXL_TOOL` or the PATH.
 - `PATH` is rebuilt without linuxbrew (its binutils are older than the toolchain's).
-- The targets: `OpenNuXL`, `PercolatorAdapter` (OpenNuXL runs it for the score recalibration, and looks for it
-  beside itself: `File::findSiblingTOPPExecutable`), `FileConverter` (after a search of a `.raw` or `.d` input the
-  app writes its spectra as `nuxl/<stem>.spectra.mzML` with it, for the PSM view), `FuzzyDiff` (the `TOPP_OpenNuXL`
-  tests compare with it; without it they report "Not Run") and `Percolator_test`. CI builds
-  `OpenMS OpenNuXL PercolatorAdapter FileConverter`.
+- The targets: `OpenNuXL`, `FuzzyDiff` (the `TOPP_OpenNuXL` tests compare with it; without it they report "Not
+  Run") and `Percolator_test`. CI builds `OpenMS OpenNuXL`. (Before the app 0.9 the bundle had FileConverter too, for
+  the spectra of `.raw` and `.d` inputs; OpenNuXL keeps the spectra of its PSMs itself now: `-out_qpx`. Later it
+  still had PercolatorAdapter, which OpenNuXL ran for its score recalibration; since OpenMS#10843 OpenNuXL rescores in
+  its own process with `-percolator_backend builtin`, the only backend the app uses.)
 
 Check the build with OpenNuXL's tests:
 
@@ -156,10 +155,21 @@ ctest --test-dir <OpenMS checkout>/build -R "OpenNuXL|Percolator_test" -j 32 --o
 `develop`. The app's allowlist of OpenNuXL's options (`src-tauri/src/args.rs`, `PARAMETERS`), the stages of its
 progress (`progress.rs`) and the names of its derived outputs (`run.rs`, `find_outputs`; `NuXLFDR.cpp`) are those
 of the pinned `OpenNuXL.cpp`: check them when the pin moves. The pin has to include OpenMS#10816 (develop
-`f3581006`, the current pin): from there OpenNuXL reads `.raw`, `.d` (and mzPeak) through `FileHandler` itself
-instead of converting a `.raw` with ThermoRawFileParser, and writes `<input stem>_pc.mzML` beside its `-in` when it
-recalibrates. FileConverter reads with the same readers and defaults, so its native IDs are OpenNuXL's. CI checks the
-commit out of OpenMS/OpenMS; it never builds from local state.
+`f3581006`): from there OpenNuXL reads `.raw`, `.d` (and mzPeak) through `FileHandler` itself instead of converting a
+`.raw` with ThermoRawFileParser, and writes `<input stem>_pc.mzML` beside its `-in` when it recalibrates; and
+OpenMS#10829 (develop `5e974cd`): OpenNuXL's `-out_qpx` (the QPX mz view of the spectra of its PSMs, which the app's
+PSM view reads; the app passes it to every run, and an OpenNuXL without it refuses the option); and OpenMS#10843
+(develop `8c6fce6`): OpenNuXL rescores with the Percolator built into OpenMS in its own process
+(`-percolator_backend builtin`), so the bundle has no PercolatorAdapter (an older OpenNuXL would find none and skip the
+rescoring with "Score recalibration failed."). It includes OpenMS#10834 and #10836 as well: a compiled-in path that
+cannot be checked (a drive that is not ready) no longer ends the tools at their start. The current pin (develop
+`ddf4cee`) adds OpenMS#10948: the loss-aware localization, OpenNuXL's new default (`NuXL:localization loss_aware`),
+with tied residues, `NuXL:localization_delta` and a secondary site (`NuXL:secondary_localization_*`, which the PSM
+view shows), its score no longer between 0 and 1, and `NuXL:localization` counting with every preset that prescribes
+none (only RNA-SDA's NHS does); OpenMS#10949: MS2 deisotoping no longer deletes real fragment ions; and OpenMS#10957:
+the larger fragment adducts of oligonucleotide adducts (`NuXL:oligo_fragment_adducts`, `U` in the RNA-UV presets;
+labels like `y5+UU+`, `b3+pUp-H2O+`, which `nuxl-theoretical.ts` computes). CI checks the commit out of
+OpenMS/OpenMS; it never builds from local state.
 
 ## Bundling OpenNuXL
 
@@ -173,7 +183,7 @@ native/scripts/bundle-nuxl.sh <OpenMS checkout>/build src-tauri/resources/nuxl
 
 | Part | What |
 | --- | --- |
-| `bin/OpenNuXL`, `bin/PercolatorAdapter`, `bin/FileConverter` | stripped, `DT_RPATH` `$ORIGIN/../lib`; PercolatorAdapter beside OpenNuXL, where OpenNuXL looks for it |
+| `bin/OpenNuXL` | stripped, `DT_RPATH` `$ORIGIN/../lib`; no PercolatorAdapter (OpenNuXL rescores in its own process) |
 | `lib/` | the closure of the tools that `ldd` lists, each library once, under its sonames, stripped, `DT_RPATH` `$ORIGIN`: libOpenMS, `libopenms_thermo_bridge.so`, Arrow/Parquet, Xerces, HiGHS, ..., libgomp (the one OpenMP runtime; the script fails on any other) and the GCC runtime (libstdc++, libgcc_s: OpenMS needs GCC 13, newer than Ubuntu 22.04's). Left out: glibc only. |
 | `share/OpenMS/` | `CHEMISTRY` (without the 49 MB of HMDB tables), `CV`, `MAPPING`, `SCHEMAS`, the `TOOLS` registry (the set ProSE desktop's bundle had, checked with strace there) and `NUXL` (`nuxl_presets.json`: the cross-linking protocols of `NuXL:presets`, read when OpenNuXL registers its options) |
 | `share/OpenMS/openms_thermo_bridge/managed/` | the Thermo bridge's managed half (about 1.6 MB of IL assemblies, the same on every platform), from the build's `OpenMSThermoBridge_MANAGED_DIR` without `*.pdb` and `*.zip` (as OpenMS installs it); its `ThermoWrapperManaged.runtimeconfig.json` patched to `"rollForward": "Major"` |
@@ -186,9 +196,9 @@ native/scripts/bundle-nuxl.sh <OpenMS checkout>/build src-tauri/resources/nuxl
 every library of the tools resolves into the bundle, also with the build's library directories on
 `LD_LIBRARY_PATH`, that the tools run from an empty environment and are of one version, that OpenNuXL's help
 lists the presets (it read `share/OpenMS/NUXL`), and that `.raw` and `.d` are read natively: the build has
-`WITH_THERMO_RAW` and `WITH_OPENTIMS` on, the bridge library (Windows: and `nethost.dll`) is in the closure, the
-`-in` of OpenNuXL and FileConverter takes `d` and FileConverter offers `-RawToMzML:reader inprocess` (read from
-their `-write_ini` parameter files), the managed folder, the licences and `dotnet/host/fxr/<version>/` are there and
+`WITH_THERMO_RAW` and `WITH_OPENTIMS` on, the bridge library (Windows: and `nethost.dll`) is in the closure,
+OpenNuXL's `-in` takes `raw` and `d` and it has `-out_qpx` (read from its `-write_ini` parameter file), the managed
+folder, the licences and `dotnet/host/fxr/<version>/` are there and
 the bundled `dotnet --list-runtimes` lists the runtime. It refuses a build whose source is not at `OPENMS_COMMIT`
 (`ALLOW_PIN_MISMATCH=1` overrides).
 
@@ -201,7 +211,8 @@ the bundle's `libOpenMS.so` with a path of the same length that cannot exist (`/
 with the prefix (OpenMS reads it through a volatile pointer for this; `File.cpp`, `installPath_`). The source and
 build tree paths are the build machine's (in CI below `/home/runner/work`) and cannot be patched (GCC writes them
 into the code as immediates); they do not exist on a user's machine. On the build machine they do, so the smoke
-test hides them (`--hide-openms`, below).
+test hides them (`--hide-openms`, below). On Windows the source tree's `share/OpenMS` is overwritten in `OpenMS.dll`
+(below, "The install prefix").
 
 ### .NET runtime (`scripts/fetch-dotnet-runtime.sh`)
 
@@ -228,13 +239,13 @@ Microsoft's signatures; `bundle-nuxl.sh` and `package-macos.sh` check them).
   machine OpenMS's data path is the source tree's `share/OpenMS`, which has no managed folder). A tool from an
   OpenMS build tree (`NUXL_TOOL`) has neither folder beside it and keeps the user's environment.
 - **Size**: about 70 MB unpacked per platform (the CI summary's "Package sizes" shows it as a row of its own).
-- FileConverter's `-RawToMzML:reader` defaults to ThermoRawFileParser (`external`) on Windows; the app always passes
-  `inprocess`.
 
-**`tool_info`** is `{ version, path }` (`src-tauri/src/tool.rs`): the version from `OpenNuXL --help`. The app's
-`--smoke-test` also reports whether PercolatorAdapter is beside the tool. `NUXL_TOOL` names a tool to use
-instead of the bundled one (the e2e specs and the `real_nuxl` tests: `src-tauri/resources/nuxl/bin/OpenNuXL`, or
-`<build>/bin/OpenNuXL`, which has PercolatorAdapter beside it as well).
+**`tool_info`** is `{ version, path }` (`src-tauri/src/tool.rs`): the version from `OpenNuXL --help`. A tool that
+reports none fails it with how it ended (`run.rs` `how_tool_ended`: an exit code, a signal; on Windows the statuses of
+a tool Windows could not start spelled out, e.g. `0xC0000135, STATUS_DLL_NOT_FOUND`: a DLL missing), the tool's path
+and its last 8 lines of output; the search's problem line shows it on one line, the About panel in full.
+`NUXL_TOOL` names a tool to use instead of the bundled one (the e2e specs and the `real_nuxl` tests:
+`src-tauri/resources/nuxl/bin/OpenNuXL`, or `<build>/bin/OpenNuXL`).
 
 ## macOS and Windows
 
@@ -245,7 +256,7 @@ them. The same scripts run there:
 | --- | --- | --- |
 | OpenMS | `build-openms.sh` with `VCPKG_TRIPLET=arm64-osx-dynamic-sysroot-vcrel` (OpenMS's own macOS triplet, release builds only), `OPENMS_CMAKE_ARGS="-DOpenMP_ROOT=$(brew --prefix libomp) -DMT_REQUIRE_OPENMP=ON"`, `MACOSX_DEPLOYMENT_TARGET=15.0` | `build-openms.sh` in Git Bash inside Visual Studio's developer environment, `CC=CXX=cl`, `VCPKG_TRIPLET=x64-windows-static-md-release` (OpenMS's own Windows triplet: the dependencies static, the C runtime dynamic), `-DMT_REQUIRE_OPENMP=ON` |
 | .NET SDK (build only) | `actions/setup-dotnet` 8.0.x | `actions/setup-dotnet` 8.0.x |
-| bundle | `bundle-nuxl.sh`: `bin/OpenNuXL`, `bin/PercolatorAdapter`, `bin/FileConverter`, `lib/*.dylib` (with `libopenms_thermo_bridge.dylib`), `dotnet/` (`osx-arm64`) | `bundle-nuxl.sh`: `bin/OpenNuXL.exe`, `bin/PercolatorAdapter.exe`, `bin/FileConverter.exe`, `bin/*.dll` (with `openms_thermo_bridge.dll` and `nethost.dll`), `dotnet/` (`win-x64`) |
+| bundle | `bundle-nuxl.sh`: `bin/OpenNuXL`, `lib/*.dylib` (with `libopenms_thermo_bridge.dylib`), `dotnet/` (`osx-arm64`) | `bundle-nuxl.sh`: `bin/OpenNuXL.exe`, `bin/*.dll` (with `openms_thermo_bridge.dll` and `nethost.dll`), `dotnet/` (`win-x64`) |
 | package | `package-macos.sh`: `NuXL.app`, `.dmg` | `package-windows.sh`: the NSIS installer `*-setup.exe` |
 | test | `start-test.sh <dmg>`; `cargo test --test real_nuxl` with the bundled tool, with the vendor test data (`.raw`, `.d`) | `start-test.sh <setup.exe>`; the same |
 
@@ -297,6 +308,18 @@ Windows OpenMS does not probe its install prefix at all (`File.cpp`: CMake's def
 `(x86)` tree), and the string is not in `OpenMS.dll`; should it ever be, it is overwritten with
 `<no-install-path>///...` (`<` cannot be part of a Windows path).
 
+**The source tree's share/OpenMS** (`OPENMS_DATA_PATH`, in CI `D:/a/nuxl-gui/nuxl-gui/openms/share/OpenMS`) is
+overwritten in `OpenMS.dll` on Windows, with `<no-data-path>///...` (`bundle_closure.py pe --data-path`; the script
+stops if the string is not in `OpenMS.dll` as one, as with GCC's immediates). OpenMS looks at it before the tool's own
+`bin/../share/OpenMS` with `std::filesystem::exists`, which throws when Windows cannot answer for the path's drive,
+`ERROR_NOT_READY` ("The device is not ready"): on a computer whose `D:` is an empty DVD drive, the bundled tools
+ended at their start (`TOPPBase`'s constructor, through `ToolHandler`'s registry) with `0xC0000409` and printed nothing
+(seen with 0.9.0). A path Windows rejects as invalid (`<`) is one that does not exist for
+`std::filesystem`. `bundle-nuxl.sh` checks that the tools look at no other `share/OpenMS` than the bundle's: with its
+`CHEMISTRY/unimod.xml` set aside, and the source tree still there, the tool has to report that it finds none. (The fix
+in OpenMS itself, in the pin since 0.9.1's: `File::isOpenMSDataPath_` and `File::find()` with the `error_code` overload
+of `exists`, OpenMS#10834 and #10836.)
+
 ### Packages
 
 - **macOS**: `NuXL.app` and the `.dmg`. Tauri copies `resources/nuxl` into
@@ -306,7 +329,7 @@ Windows OpenMS does not probe its install prefix at all (`File.cpp`: CMake's def
   `xattr -dr com.apple.quarantine`); an unsigned arm64 app counts as damaged. The .NET runtime's dylibs in
   `resources/nuxl/dotnet` keep Microsoft's signatures (`package-macos.sh` verifies them inside the app); without
   the hardened runtime, the tools load them beside the ad-hoc signed bundle. (Should the app ever get the hardened
-  runtime and notarization, OpenNuXL and FileConverter would need the `allow-jit` and
+  runtime and notarization, OpenNuXL would need the `allow-jit` and
   `disable-library-validation` entitlements to host CoreCLR.)
 - **Windows**: the NSIS installer, per user (`installMode: currentUser`, no administrator rights), unsigned
   (SmartScreen asks once). The tools go to `<install folder>/resources/nuxl/bin`, the .NET runtime to
@@ -316,20 +339,19 @@ Windows OpenMS does not probe its install prefix at all (`File.cpp`: CMake's def
 
 1. The package is opened as a user would: the `.dmg` is mounted and `NuXL.app` copied out; the installer is
    run silently (`/S /D=<folder>`). The bundle inside is verified (`macho-verify`, `pe-verify`).
-2. The bundled OpenNuXL, PercolatorAdapter and FileConverter print their version (the same) from an empty
-   environment (Windows: only Windows' folders on `PATH`). The package has the managed folder, `dotnet/` of the
-   version in `build.json` and the licences of Thermo, the bridge and .NET. With `NUXL_RAW_EXAMPLE` and
-   `NUXL_D_EXAMPLE` set (CI sets them, below), FileConverter converts both to indexed mzML with the options and the
-   environment the app uses (`DOTNET_ROOT` the package's `dotnet/`, ...): spectra with `scan=` (Thermo) and `frame=`
-   (Bruker) native IDs.
+2. The bundled OpenNuXL prints its version from an empty environment (Windows: only Windows' folders on `PATH`);
+   the package has no PercolatorAdapter (a stale bundle would). The package has the managed folder, `dotnet/` of the
+   version in `build.json` and the licences of Thermo, the bridge and .NET. With `NUXL_RAW_EXAMPLE` and `NUXL_D_EXAMPLE` set (CI
+   sets them, below), OpenNuXL searches both (with the example's FASTA) with the command line and the environment the
+   app uses (`DOTNET_ROOT` the package's `dotnet/`, ...): exit 0, and the QPX mz view of `-out_qpx` written.
 3. OpenNuXL searches the example (`OpenNuXL_1_input.mzML`, `OpenNuXL_1_input.fasta`) from the command line as
    the app runs it, in a folder with a space in its name, with the preset `RNA-UV (U)` and Percolator: exit 0, the
    outputs the app reads (the idXML of all PSMs, the cross-links and peptides, the protein report, the TSV report)
    and PSMs. (The example has far fewer than the 1000 PSMs OpenNuXL rescores, so Percolator is skipped.) The same
    in a folder named `Größe ü` has to give the same number of PSMs.
 4. The app starts with `--smoke-test` (`src-tauri/src/lib.rs`): when its page has loaded it prints
-   `{"page", "tool", "percolatorAdapter"}` and exits. The tool has to be the package's own, with PercolatorAdapter
-   beside it, and of the version of step 2.
+   `{"page", "tool", "dotnet", "thermoBridge"}` and exits. The tool has to be the package's own, with its .NET runtime
+   and Thermo bridge, and of the version of step 2.
 
 CI removes the OpenMS build before these steps, so the tools can only use the package's `share/OpenMS`.
 A WebDriver run of the screens (as the AppImage's smoke test) is not part of it: tauri-driver does not support
@@ -346,7 +368,7 @@ macOS, and on Windows it needs msedgedriver of the runner's WebView2 version.
   is ever copied (`args.rs`, `InputLinks`, `input_placements`). Stems are shortened (as links) so that the longest
   output path, `<folder>\nuxl\<stem>_perc_proteins0.0100_XLs.tsv`, stays within MAX_PATH.
 - **Cancel** ends a job object the tool runs in (`run.rs`): Windows has no SIGTERM for a console tool; the job
-  takes every process the tool starts (PercolatorAdapter), and it is closed with the app (`KILL_ON_JOB_CLOSE`), so
+  takes every process the tool starts, and it is closed with the app (`KILL_ON_JOB_CLOSE`), so
   OpenNuXL ends with the app however the app ends. The tool runs without a console window.
 - **If the app dies** while OpenNuXL runs: on Linux OpenNuXL gets SIGKILL (`PR_SET_PDEATHSIG`), on Windows the job
   ends it. macOS has no death signal, so the app starts, for each run of the tool, its own executable once more as
@@ -380,8 +402,8 @@ copy the tools' closure a second time into `usr/lib` and turn its `DT_RPATH` int
 the script also answers the GTK plugin's `pkg-config --variable` queries with `/usr` paths and puts WebKit's
 helper processes into the AppDir with the relative helper path the GTK plugin writes on a normal system (details
 in the script). linuxdeploy thus never sees the .NET runtime's ELF files either; the script checks that the
-AppImage's and the `.deb`'s `nuxl/dotnet` are the bundle's files unchanged, and that both have FileConverter and the
-Thermo bridge's managed folder.
+AppImage's and the `.deb`'s `nuxl/dotnet` are the bundle's files unchanged, and that both have the Thermo bridge's
+managed folder.
 
 ## AppImage smoke test
 
@@ -418,16 +440,17 @@ their own and saved before OpenMS is built, so a first run that runs out of time
 on macOS and Windows, minutes after a push) and `release`. Concurrency is per job and platform: a push waits for
 the running build of its platform instead of cancelling it. GitHub keeps at most 10 GB of Actions caches per
 repository and evicts the least recently used beyond that; ccache's objects are saved under a key per run
-(`…-<run id>-<attempt>`) and vcpkg's binary cache under the hash of its content, so each failed or changed build
-adds an entry: delete the superseded ones (`gh cache list`, `gh cache delete`) when the total nears the limit.
+(`…-<run id>-<attempt>`) and vcpkg's binary and asset caches under the hash of their content, so each failed or
+changed build adds an entry: delete the superseded ones (`gh cache list`, `gh cache delete`) when the total nears
+the limit.
 
 The `linux` job of `.github/workflows/desktop.yml` (branch `main`) is a matrix of two architectures with the same
 steps: x64 on `ubuntu-22.04` (vcpkg triplet `x64-linux-dynamic`, artifact `nuxl-desktop-linux`) and arm64 on
 `ubuntu-22.04-arm`, GitHub's arm64 runner for public repositories (`arm64-linux-dynamic`, OpenMS's own arm64
 triplet, which builds OpenBLAS for any ARMv8 CPU; artifact `nuxl-desktop-linux-arm64`). Both are Ubuntu 22.04, so
 both packages need glibc 2.35. Each job checks out OpenMS at `OPENMS_COMMIT`, builds the vcpkg dependencies (a
-configure step of their own, saved before OpenMS is built, as on macOS and Windows) and libOpenMS, OpenNuXL,
-PercolatorAdapter and FileConverter with GCC 13 (toolchain PPA) through `build-openms.sh`, bundles them, runs
+configure step of their own, saved before OpenMS is built, as on macOS and Windows) and libOpenMS and OpenNuXL
+with GCC 13 (toolchain PPA) through `build-openms.sh`, bundles them, runs
 svelte-check, vitest and `cargo test` (with the bundled OpenNuXL, so the `real_nuxl` tests run too), builds the packages with
 `package-linux.sh`, runs the smoke test and uploads the AppImage and the `.deb` (kept 14 days). Tauri downloads
 linuxdeploy, its AppImage plugin and AppRun for the machine's architecture (none of them checksum-verified, on
@@ -443,9 +466,9 @@ runs `scripts/fetch-test-data.sh`: PNNL's Thermo `Angiotensin_AllScans.raw` (BSD
 else from PNNL-Comp-Mass-Spec/Thermo-Raw-File-Reader at commit 1d8ff309) and the Bruker `DDA_HeLa_50ng_5_6min.d`
 (the zip from archive.openms.de, unpacked), as OpenMS's own tests use them, checked against pinned SHA-256s and
 cached (key: the script's hash; saved only when both are there). It exports `NUXL_RAW_EXAMPLE` and `NUXL_D_EXAMPLE`
-for the later steps: the `real_nuxl` tests search each through the shim with the bundled OpenNuXL and convert its
-spectra with the bundled FileConverter (so every platform's bundled .NET runtime reads a real `.raw`), and on macOS
-and Windows `start-test.sh` converts both with the installed package. A file that cannot be downloaded (the server
+for the later steps: the `real_nuxl` tests search each through the shim with the bundled OpenNuXL and check its mz
+view (so every platform's bundled .NET runtime reads a real `.raw`), and on macOS and Windows `start-test.sh` searches
+both with the installed package. A file that cannot be downloaded (the server
 has answered on plain HTTP only, and not to every network) skips the tests that need it, with a `::warning::` and a
 line in the run's summary, instead of failing the build.
 
@@ -454,8 +477,13 @@ Caches (`actions/cache`) belong to the ref that saved them and are readable from
 triplet and the scripts that make it, `fetch-dotnet-runtime.sh` with the .NET runtime's pin among them), so OpenMS
 is only built when one of them changes, and vcpkg's binary cache
 (key: the pin and the triplet, plus the hash of its content, so the packages built before a failure are kept;
-restored from an earlier pin's when the pin moves). Pull requests read `main`'s caches; their own saves stay with
-the pull request.
+restored from an earlier pin's when the pin moves). vcpkg's asset cache holds what vcpkg downloads (the ports'
+sources, its tools; `X_VCPKG_ASSET_SOURCES` points vcpkg at it, `x-azurl,file://…,,readwrite`): one per system
+(`vcpkg-assets-v1-<Linux|macOS|Windows>`, plus the hash of its content), for any pin, read before a source's own
+site, so a dependency built from source does not need that site to be up (archive.apache.org, which serves
+Thrift's source, once timed out for an hour and failed a run of `main`). It is restored on every run, also when
+OpenMS is not built, because GitHub removes a cache that has not been used for 7 days; after a week without any
+run it is gone like the others. Pull requests read `main`'s caches; their own saves stay with the pull request.
 
 A tag `desktop-native-v*` builds nothing (it releases the packages that were built and tested on `main`): its
 release job looks up the successful `main` run of the tagged commit, downloads that run's packages, the ones its

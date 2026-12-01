@@ -4,9 +4,12 @@
   // (SVG)"; the peptide with
   // its fragment ladder; whether the PSM is a cross-link, its adduct and cross-linked residue, its FDR group and q-value
   // at that group's FDR; the spectrum with NuXL's own annotation (the hit's fragment_annotation: shifted ions, marker
-  // ions, precursor, immonium and internal ions) on the observed peaks read from the input mzML (of a .raw or .d, the mzML
-  // of its spectra the search wrote), or, when they cannot be read, on the peaks NuXL annotated; mirrored against the
-  // theoretical b/y spectrum of the linear peptide (psm/annotate.ts), with ion, charge, shift and loss toggles; the ion
+  // ions, precursor, immonium and internal ions) on the observed peaks of its run's QPX mz view (OpenNuXL's -out_qpx;
+  // the top peaks per window and every annotated one, which a note says; of a search of an app before 0.9, from the
+  // input mzML or the mzML of a .raw or .d's spectra the search wrote), or, when they cannot be read, on the peaks NuXL
+  // annotated; mirrored against the
+  // theoretical b/y spectrum of the linear peptide (psm/annotate.ts), with ion, charge, shift, precursor and loss toggles
+  // (NuXL's precursor peaks shown unless switched off; the precursor's m/z is marked in the spectrum always); the ion
   // table, the fragment mass errors of the annotated ions shown, each against its m/z as OpenNuXL computes it
   // (psm/nuxl-theoretical.ts; a strip that can be collapsed, remembered in displaySettings.massErrors) and the PSM's
   // features (NuXL's scores). The logic is in nuxl-psm.ts.
@@ -18,6 +21,9 @@
   // are kept per PSM), cleared with "Clear Δ" and "Clear labels". M and L switch the tools (as openms-viewer's Ctrl+M
   // and Ctrl+L), unless what has the focus takes the keys. Esc first cancels what is half done (a measurement, a label
   // being written) or the selection, then leaves the tool, then closes the view; Delete removes what is selected.
+  // "Accept" and "Reject" (keys A and R; again: the mark goes) curate the PSM (results/curation.ts, view.curate): the
+  // PSM table shows and filters the marks, and a PSM that the table's curation filter now hides gives way to the next.
+  // The note under the header (optional, one line) is saved with the marks when the field loses the focus or on Enter.
   import { signedNumber } from '$lib/format/number'
   import { errorText } from '$lib/format/error'
   import { Button, buttonVariants } from '$lib/components/ui/button'
@@ -29,6 +35,7 @@
   import { nuxlPeptide, nuxlTheoreticalMz, searchChemistry, type NuxlChemistry, type NuxlPeptide } from '$lib/psm/nuxl-theoretical'
   import { fragmentTolerance, modificationList, spectrumPeaks, svgFileName, ION_TYPES, type IonType } from '$lib/psm/psm'
   import { exportSpectrumSvg } from '$lib/psm/svg-export'
+  import { ACCEPTED, MAX_NOTE, NONE, REJECTED } from '$lib/results/curation'
   import { baseName, passesPeptideQ } from '$lib/results/model'
   import { formatQValue, parseAccession, parseDescription, spectrumName as nameOfSpectrum } from '$lib/results/display'
   import type { LoadedSpectra, PsmSpectra } from '$lib/results/read'
@@ -92,6 +99,20 @@
   const pt = $derived(m.tables.peptides)
   const xl = $derived(ps.xl)
   const row = $derived(view.psm?.row ?? 0)
+  /** The open PSM's curation mark (the marks change in place: read with their count of changes). */
+  const mark = $derived.by(() => {
+    void view.curationVersion
+    return view.curation[row]
+  })
+  /** The open PSM's note ('' none). */
+  const note = $derived.by(() => {
+    void view.curationVersion
+    return view.curationNotes.get(row) ?? ''
+  })
+  /** Marks the open PSM, or takes the mark away when it has it. */
+  function curate(next: typeof ACCEPTED | typeof REJECTED) {
+    view.curate(row, mark === next ? NONE : next)
+  }
   const k = $derived(ps.peptide[row])
   const charge = $derived(ps.charge[row])
   const sequence = $derived(pt.sequence[k])
@@ -145,6 +166,8 @@
   const spectra = $derived(loaded && loaded.row === row && loaded.source === source ? loaded : null)
   const observed = $derived(spectra?.data && spectra.data.missing === null ? spectrumPeaks(spectra.data.spectra, spectra.data.spectrumRow) : null)
   const nuxlPeaks = $derived(spectra?.data?.annotation ?? [])
+  /** The peak filter of the mz view the peaks come from (OpenNuXL's -out_qpx); null: every peak of the file. */
+  const peakFilter = $derived(observed ? (spectra?.data?.peakFilter ?? null) : null)
   /** Why the observed peaks are not shown (the reader's words), when they are not. */
   const missing = $derived(spectra?.data && !observed ? (spectra.data.missing ?? 'The spectrum has no peaks.') : null)
   /**
@@ -305,16 +328,17 @@
       : '',
   )
 
-  /** What the menu's button says: the losses and further ions on ("H₂O, NH₃, marker, precursor", "none"). */
+  /** What the menu's button says: the losses and further ions on ("H₂O, NH₃, marker", "none"). */
   const moreSummary = $derived.by(() => {
     const on: string[] = LOSS_TOGGLES.filter((l) => options.losses.includes(l.id)).map((l) => (l.id === 'other' ? 'other' : l.label.replace(' loss', '')))
     if (options.marker) on.push('marker')
     if (options.immonium) on.push('immonium')
     if (options.internal) on.push('internal')
-    if (options.precursor) on.push('precursor')
     return on.length > 0 ? on.join(', ') : 'none'
   })
-  const moreOn = $derived(options.losses.length > 0 || options.marker || options.immonium || options.internal || options.precursor)
+  const moreOn = $derived(options.losses.length > 0 || options.marker || options.immonium || options.internal)
+  /** The PSM's precursor, marked in the spectrum at its m/z. */
+  const precursorMark = $derived(Number.isFinite(ps.mz[row]) ? { mz: ps.mz[row], charge } : null)
 
   // the toggles: a choice of ions, charges, losses and precursor becomes the user's (no longer automatic) for all PSMs
   function setIon(type: IonType, on: boolean) {
@@ -446,6 +470,10 @@
       if (ownsKeys(event.target)) return
       event.preventDefault()
       void step(event.key === 'ArrowLeft' ? -1 : 1)
+    } else if (event.key === 'a' || event.key === 'A' || event.key === 'r' || event.key === 'R') {
+      if (ownsKeys(event.target) || event.repeat) return
+      event.preventDefault()
+      curate(event.key.toLowerCase() === 'a' ? ACCEPTED : REJECTED)
     } else if (event.key === 'm' || event.key === 'M' || event.key === 'l' || event.key === 'L') {
       if (ownsKeys(event.target) || !peaks) return
       event.preventDefault()
@@ -506,6 +534,27 @@
       <p class="sr-only" aria-live="polite">PSM {peptideCrumb}, {charge}+, {spectrumName} ({fileName})</p>
     </div>
     <div class="ml-auto flex flex-none items-center gap-1.5">
+      {#if view.curationError}
+        <span class="max-w-60 truncate text-xs text-destructive" role="alert" title={view.curationError}>{view.curationError}</span>
+      {/if}
+      <div class="flex items-center gap-1" role="group" aria-label="Curation" data-testid="psm-curation">
+        <Button
+          variant="outline"
+          size="sm"
+          class={cn('h-7 px-2.5 text-xs', mark === ACCEPTED && 'border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700 hover:text-white')}
+          aria-pressed={mark === ACCEPTED}
+          aria-keyshortcuts="A"
+          title={mark === ACCEPTED ? 'Accepted. Take the mark away (A)' : 'Accept the PSM (A)'}
+          onclick={() => curate(ACCEPTED)}>✓ Accept</Button>
+        <Button
+          variant="outline"
+          size="sm"
+          class={cn('h-7 px-2.5 text-xs', mark === REJECTED && 'border-destructive bg-destructive text-white hover:bg-destructive/90 hover:text-white')}
+          aria-pressed={mark === REJECTED}
+          aria-keyshortcuts="R"
+          title={mark === REJECTED ? 'Rejected. Take the mark away (R)' : 'Reject the PSM (R)'}
+          onclick={() => curate(REJECTED)}>✗ Reject</Button>
+      </div>
       <Button
         bind:ref={prevButton}
         variant="outline"
@@ -545,6 +594,20 @@
       {headerLine}{#if ps.decoy[row]}<Marker text="decoy" />{/if}
     </p>
   </div>
+  {#key row}
+    <label class="mb-2 flex max-w-xl items-center gap-2 text-xs" data-testid="psm-note">
+      <span class="text-muted-foreground">Note</span>
+      <input
+        type="text"
+        class="h-7 min-w-0 flex-1 rounded-md border bg-background px-2 text-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+        placeholder="Optional, e.g. why you accepted or rejected the PSM"
+        maxlength={MAX_NOTE}
+        spellcheck="false"
+        value={note}
+        onchange={(e) => view.setNote(row, e.currentTarget.value)}
+        onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+    </label>
+  {/key}
   <!-- the cross-link: adduct, residue (the candidates of the localization marked), FDR group and q-value at its FDR -->
   <p class="mt-1 mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums" data-testid="psm-crosslink" title={crossLinkText}>
     <span class="sr-only">{crossLinkText}.</span>
@@ -620,6 +683,16 @@
           onchange={(e) => (local.shifted = e.currentTarget.checked)} />
         <span class={toggle}>shifted</span>
       </label>
+      <label class="relative" title="The precursor peaks NuXL annotated, with their losses and nucleotide shifts (the precursor's m/z is marked in the spectrum always)">
+        <input
+          type="checkbox"
+          class="peer absolute inset-0 z-10 m-0 cursor-pointer opacity-0 disabled:cursor-not-allowed"
+          aria-label="Precursor peaks"
+          data-testid="precursor-toggle"
+          checked={options.precursor}
+          onchange={(e) => (view.psmOptions.precursor = e.currentTarget.checked)} />
+        <span class={toggle}>precursor</span>
+      </label>
       <label class="relative" title="The fragment mass errors under the spectrum">
         <input
           type="checkbox"
@@ -691,7 +764,6 @@
                 >Marker ions</DropdownMenu.CheckboxItem>
               <DropdownMenu.CheckboxItem checked={options.immonium} onCheckedChange={(on) => (local.immonium = on)}>Immonium ions</DropdownMenu.CheckboxItem>
               <DropdownMenu.CheckboxItem checked={options.internal} onCheckedChange={(on) => (local.internal = on)}>Internal fragments</DropdownMenu.CheckboxItem>
-              <DropdownMenu.CheckboxItem checked={options.precursor} onCheckedChange={(on) => (view.psmOptions.precursor = on)}>Precursor peaks</DropdownMenu.CheckboxItem>
             </DropdownMenu.Group>
           </DropdownMenu.Content>
         </DropdownMenu.Root>
@@ -725,7 +797,13 @@
         {marks}
         onmarks={setMarks}
         {measure}
+        precursor={precursorMark}
         bind:pending={toolPending} />
+      {#if peakFilter}
+        <p class="pb-1 text-xs text-muted-foreground" data-testid="peak-filter-note">
+          Showing the top {peakFilter.top} peaks per {peakFilter.window} m/z, plus every peak NuXL annotated.
+        </p>
+      {/if}
       {#if annotationError}
         <p class="pb-1 text-xs text-muted-foreground" role="status">The theoretical spectrum could not be computed: {annotationError}</p>
       {/if}

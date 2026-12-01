@@ -1,13 +1,10 @@
-//! Finding OpenNuXL, asking it for its version, and building the command that runs it (and the other OpenMS tools
-//! of the bundle).
+//! Finding OpenNuXL, asking it for its version, and building the command that runs it.
 //!
-//! OpenNuXL rescores with Percolator through another OpenMS tool, `PercolatorAdapter`, which it looks for
-//! beside its own executable (`File::findSiblingTOPPExecutable`), then on the PATH. The bundle has both in
-//! one `bin/` (`native/scripts/bundle-nuxl.sh`); a tool of a build tree has its sibling there too. The shim runs
-//! `FileConverter` from the same folder ([`file_converter`]) to write the spectra of a `.raw` or `.d` input as mzML
-//! for the PSM view. OpenMS finds its data (`share/OpenMS`: CHEMISTRY, the NUXL presets) next to the executable,
-//! `bin/../share/OpenMS`, which the bundle provides (and whose compiled-in alternatives it rules out), so the app
-//! sets no data path.
+//! OpenNuXL rescores its PSMs with the Percolator built into OpenMS in its own process (`-percolator_backend
+//! builtin`, the only backend the app uses; OpenMS#10843), and keeps the spectra of its PSMs for the PSM view itself
+//! (`-out_qpx`): no other tool runs, and the bundle has OpenNuXL alone in its `bin/` (`native/scripts/bundle-nuxl.sh`).
+//! OpenMS finds its data (`share/OpenMS`: CHEMISTRY, the NUXL presets) next to the executable, `bin/../share/OpenMS`,
+//! which the bundle provides (and whose compiled-in alternatives it rules out), so the app sets no data path.
 //!
 //! Thermo `.raw` files are read by Thermo's RawFileReader, a .NET library that OpenMS loads through its bridge
 //! (`openms_thermo_bridge`): its managed part in `share/OpenMS/openms_thermo_bridge/managed`, run by the .NET
@@ -16,7 +13,7 @@
 use serde::Serialize;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 
 /// What the front end learns of the tool (`tool_info`).
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -30,20 +27,6 @@ pub const EXE: &str = if cfg!(windows) {
     "OpenNuXL.exe"
 } else {
     "OpenNuXL"
-};
-
-/// The tool OpenNuXL rescores with, which it expects beside itself.
-pub const PERCOLATOR_ADAPTER: &str = if cfg!(windows) {
-    "PercolatorAdapter.exe"
-} else {
-    "PercolatorAdapter"
-};
-
-/// The OpenMS tool that writes the spectra of a `.raw` or `.d` input as mzML after its run (beside OpenNuXL).
-pub const FILE_CONVERTER: &str = if cfg!(windows) {
-    "FileConverter.exe"
-} else {
-    "FileConverter"
 };
 
 /// The variable that names the tool to use instead of the bundled one (a development build, a test).
@@ -119,21 +102,6 @@ pub fn resolve(resource_dir: Option<&Path>) -> Result<PathBuf, String> {
     )
 }
 
-/// Whether `PercolatorAdapter` is beside the tool at `path` (where OpenNuXL looks first; else it tries the
-/// PATH, and without one a rescoring fails with OpenNuXL's warning "Score recalibration failed.").
-pub fn has_percolator_adapter(path: &Path) -> bool {
-    path.parent()
-        .is_some_and(|bin| bin.join(PERCOLATOR_ADAPTER).is_file())
-}
-
-/// `FileConverter` beside the tool at `path` (the bundle's `bin/`, a build tree's), if it is there. Without it
-/// the spectra of a `.raw` or `.d` input are not converted, and the PSM view shows the annotated peaks only.
-pub fn file_converter(path: &Path) -> Option<PathBuf> {
-    path.parent()
-        .map(|bin| bin.join(FILE_CONVERTER))
-        .filter(|p| p.is_file())
-}
-
 /// The folder above the tool's `bin/` (the bundle's `resources/nuxl`, a build tree), where the bundle's other
 /// parts are.
 fn tool_root(path: &Path) -> Option<&Path> {
@@ -188,11 +156,10 @@ pub const LOADER_VARIABLES: &[&str] = &[
 /// the check (CMake's `ENABLE_UPDATE_CHECK`, on by default) otherwise contacts openms-update.cs.uni-tuebingen.de
 /// once a day, waits up to 5 s for it when offline, and writes `<tool>.ver` beside the user's OpenMS
 /// settings. The bundled tools are built without the check (`native/scripts/build-openms.sh`); the variable
-/// covers a tool from `NUXL_TOOL` or the PATH, and the `PercolatorAdapter` OpenNuXL starts (which inherits
-/// it). Any value but `OFF` turns the check off.
+/// covers a tool from `NUXL_TOOL` or the PATH. Any value but `OFF` turns the check off.
 pub const NO_UPDATE_CHECK: (&str, &str) = ("OPENMS_DISABLE_UPDATE_CHECK", "ON");
 
-/// The command that runs the tool at `path` (OpenNuXL, FileConverter: an OpenMS tool of the bundle's `bin/`):
+/// The command that runs the tool at `path` (OpenNuXL, the OpenMS tool of the bundle's `bin/`):
 /// `OPENBLAS_NUM_THREADS=1` unless the user has set it (Percolator's linear algebra would otherwise start a thread
 /// per core inside the tool's own threads), as the FASTag shim does. `openblas` is the variable's current value.
 /// Always with [`NO_UPDATE_CHECK`] (a user's `OFF` included: the tool makes no network contact). On macOS without
@@ -201,8 +168,7 @@ pub const NO_UPDATE_CHECK: (&str, &str) = ("OPENMS_DISABLE_UPDATE_CHECK", "ON");
 /// With the bundle's .NET runtime ([`bundled_dotnet`]) `DOTNET_ROOT` names it, without the [`DOTNET_ARCH_ROOTS`]
 /// and with the [`DOTNET_SETTINGS`]; with the bundle's Thermo bridge ([`bundled_thermo_bridge`])
 /// [`THERMO_MANAGED_DIR`] names it (a user's would win over the bundle's folder). A tool without them (a build
-/// tree's, `NUXL_TOOL`) gets the user's environment for these, as OpenMS documents it. PercolatorAdapter, which
-/// OpenNuXL starts, inherits all of it.
+/// tree's, `NUXL_TOOL`) gets the user's environment for these, as OpenMS documents it.
 pub fn command_with(path: &Path, openblas: Option<OsString>) -> Command {
     let mut command = Command::new(path);
     command.env(NO_UPDATE_CHECK.0, NO_UPDATE_CHECK.1);
@@ -268,7 +234,68 @@ pub fn parse_version(help: &str) -> Option<String> {
         .and_then(|v| v.split_whitespace().next().map(str::to_string))
 }
 
-/// Runs `path --help` and reads the version; fails if the tool does not run or does not say.
+/// How many of the last lines of its output the message of a tool without a version quotes ([`last_lines`]).
+pub const QUOTED_LINES: usize = 8;
+/// The longest line that message quotes (characters).
+const QUOTED_LINE: usize = 300;
+
+/// The last lines a tool printed, for a message: its stdout's, then its stderr's (where OpenMS writes its help and
+/// its errors, and Linux' and macOS' loaders the library they could not find), without escape sequences and blank
+/// lines; at most [`QUOTED_LINES`], each at most [`QUOTED_LINE`] characters. Second: whether lines were left out.
+pub fn last_lines(stdout: &[u8], stderr: &[u8]) -> (Vec<String>, bool) {
+    let text = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(stdout),
+        String::from_utf8_lossy(stderr)
+    );
+    let lines: Vec<String> = without_escapes(&text)
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(|l| {
+            if l.chars().count() > QUOTED_LINE {
+                format!("{}…", l.chars().take(QUOTED_LINE).collect::<String>())
+            } else {
+                l.to_string()
+            }
+        })
+        .collect();
+    let from = lines.len().saturating_sub(QUOTED_LINES);
+    (lines[from..].to_vec(), from > 0)
+}
+
+/// Why the tool at `path` reported no version, in lines (the problem line of the search joins them, the About panel
+/// shows them): how it ended if it failed ([`run::how_tool_ended`]: "OpenNuXL could not start (0xC0000135,
+/// STATUS_DLL_NOT_FOUND: ...)", "OpenNuXL ended with exit code 127"), else whether it is OpenNuXL at all; the tool;
+/// what it printed last ([`last_lines`]).
+///
+/// [`run::how_tool_ended`]: crate::run::how_tool_ended
+pub fn no_version_message(
+    path: &Path,
+    status: &ExitStatus,
+    stdout: &[u8],
+    stderr: &[u8],
+) -> String {
+    let lead = match crate::run::how_tool_ended("OpenNuXL", status) {
+        Some(ended) => format!("{ended}."),
+        None => "The tool did not report a version; is it OpenNuXL of OpenMS?".to_string(),
+    };
+    let (lines, cut) = last_lines(stdout, stderr);
+    let printed = if lines.is_empty() {
+        "It printed nothing.".to_string()
+    } else if cut {
+        format!(
+            "It printed (the last {QUOTED_LINES} lines):\n{}",
+            lines.join("\n")
+        )
+    } else {
+        format!("It printed:\n{}", lines.join("\n"))
+    };
+    format!("{lead}\nThe tool: {}\n{printed}", path.display())
+}
+
+/// Runs `path --help` and reads the version; fails if the tool does not run or does not say
+/// ([`no_version_message`]).
 pub fn probe(path: &Path) -> Result<ToolInfo, String> {
     let output = command(path)
         .arg("--help")
@@ -281,12 +308,8 @@ pub fn probe(path: &Path) -> Result<ToolInfo, String> {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    let version = parse_version(&help).ok_or_else(|| {
-        format!(
-            "{} did not report a version; is it OpenNuXL of OpenMS?",
-            path.display()
-        )
-    })?;
+    let version = parse_version(&help)
+        .ok_or_else(|| no_version_message(path, &output.status, &output.stdout, &output.stderr))?;
     Ok(ToolInfo {
         version,
         path: path.to_string_lossy().into_owned(),

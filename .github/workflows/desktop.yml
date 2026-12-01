@@ -1,17 +1,16 @@
 # The NuXL desktop app on Linux (x64, arm64), macOS (arm64) and Windows (x64): the pinned OpenMS
-# (native/OPENMS_COMMIT) built (OpenNuXL, PercolatorAdapter and FileConverter, with Thermo .raw and Bruker .d
+# (native/OPENMS_COMMIT) built (OpenNuXL, which rescores in process, with Thermo .raw and Bruker .d
 # reading; a .NET SDK from actions/setup-dotnet for the Thermo bridge) and bundled (with a .NET runtime for the
 # .raw reader, native/scripts/fetch-dotnet-runtime.sh), the app's unit tests and packages.
 # - linux (x64 and arm64, a matrix): the .deb and the AppImage, and the AppImage's smoke test (the example
 #   through WebDriver).
 # - macos, windows: the .dmg and the NSIS installer, and their start test (start-test.sh: the bundled OpenNuXL
-#   searches the example from the command line, the packaged app starts, finds its OpenNuXL and PercolatorAdapter
-#   and exits); the real_nuxl tests with the bundled tool.
+#   searches the example from the command line, the packaged app starts, finds its OpenNuXL and exits); the real_nuxl tests with the bundled tool.
 # - every platform's packaging job: the real_nuxl tests of a Thermo .raw and a Bruker .d input
 #   (native/scripts/fetch-test-data.sh downloads them; NUXL_RAW_EXAMPLE, NUXL_D_EXAMPLE), so that the bundled .NET
-#   runtime of each platform reads a real .raw; on macOS and Windows start-test.sh also converts both with the
-#   installed package's FileConverter. A download that fails skips those tests with a warning (in the log and the
-#   run's summary) instead of failing the build.
+#   runtime of each platform reads a real .raw; on macOS and Windows start-test.sh also searches both with the
+#   installed package's OpenNuXL, as the app does (its mz view of the PSMs' spectra too). A download that fails
+#   skips those tests with a warning (in the log and the run's summary) instead of failing the build.
 # - shim: the shim's tests (cargo test) on macOS and Windows, which need no OpenMS, for quick answers.
 # A tag desktop-native-v* makes a draft release with the packages of the tested main run of the tagged
 # commit (a tag run builds nothing: it releases the packages that main's run built and tested).
@@ -20,11 +19,12 @@
 # the scripts and licence files that make it (fetch-dotnet-runtime.sh, with the .NET runtime's pin, among them), so
 # OpenMS is built only when one of them changes; the vendor test data, keyed by its script; vcpkg's binary cache, keyed by
 # the pin and the triplet (plus the hash of its content when saved), so a rebuild of OpenMS does not rebuild
-# its dependencies; on macOS and Windows ccache's objects of OpenMS, so a rebuild after a change of the
-# bundling scripts (or a build cut short) compiles little. They are saved right after the step that fills
-# them, also when it failed, so a later failure (tests, packaging) or a time-out does not lose hours of
-# building. On every platform the vcpkg dependencies are built in a step of their own (configure), saved,
-# and OpenMS is built after: a first run that runs out of time keeps the dependencies.
+# its dependencies; vcpkg's asset cache, the sources and tools it downloads, one per system for any pin, so a
+# dependency rebuilt from source does not need its download site; on macOS and Windows ccache's objects of
+# OpenMS, so a rebuild after a change of the bundling scripts (or a build cut short) compiles little. They are
+# saved right after the step that fills them, also when it failed, so a later failure (tests, packaging) or a
+# time-out does not lose hours of building. On every platform the vcpkg dependencies are built in a step of their
+# own (configure), saved, and OpenMS is built after: a first run that runs out of time keeps the dependencies.
 name: desktop
 
 on:
@@ -157,6 +157,28 @@ jobs:
         if: steps.bundle.outputs.cache-hit != 'true'
         run: git -C openms submodule update --init --depth 1 vcpkg
 
+      # vcpkg's asset cache: the files vcpkg downloads (the ports' sources, its tools), stored by their SHA-512 and
+      # read before the original URL (X_VCPKG_ASSET_SOURCES), so that a dependency rebuilt from source does not
+      # depend on its download site being up (archive.apache.org, which serves Thrift's source, timed out for an
+      # hour once and failed main's run). One cache per system, of any pin (sources outlive pins), saved below as
+      # <this key>-<hash of the content>. Restored on every run, also when OpenMS is not built: a cache unused
+      # for 7 days is removed by GitHub.
+      - name: Restore vcpkg's asset cache
+        id: assets
+        uses: actions/cache/restore@v6
+        with:
+          path: vcpkg-assets
+          key: vcpkg-assets-v1-${{ runner.os }}
+          restore-keys: vcpkg-assets-v1-${{ runner.os }}-
+
+      - name: vcpkg's asset cache for the build
+        if: steps.bundle.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p vcpkg-assets
+          assets=$PWD/vcpkg-assets
+          if command -v cygpath >/dev/null; then assets=$(cygpath -m "$assets"); fi
+          echo "X_VCPKG_ASSET_SOURCES=clear;x-azurl,file://$assets/,,readwrite" >> "$GITHUB_ENV"
+
       - name: Restore vcpkg's binary cache
         if: steps.bundle.outputs.cache-hit != 'true'
         id: vcpkg
@@ -197,7 +219,17 @@ jobs:
           path: vcpkg-bincache
           key: ${{ steps.vcpkg.outputs.cache-primary-key }}-${{ hashFiles('vcpkg-bincache/**') }}
 
-      - name: Build OpenMS (libOpenMS, OpenNuXL, PercolatorAdapter, FileConverter)
+      # (with what this run downloaded; not saved again when nothing was)
+      - name: Save vcpkg's asset cache
+        if: >-
+          always() && steps.bundle.outputs.cache-hit != 'true' && hashFiles('vcpkg-assets/**') != '' &&
+          steps.assets.outputs.cache-matched-key != format('{0}-{1}', steps.assets.outputs.cache-primary-key, hashFiles('vcpkg-assets/**'))
+        uses: actions/cache/save@v6
+        with:
+          path: vcpkg-assets
+          key: ${{ steps.assets.outputs.cache-primary-key }}-${{ hashFiles('vcpkg-assets/**') }}
+
+      - name: Build OpenMS (libOpenMS, OpenNuXL)
         if: steps.bundle.outputs.cache-hit != 'true' && steps.configure.outcome == 'success'
         id: openms
         env:
@@ -208,7 +240,7 @@ jobs:
           VCPKG_BINARY_CACHE: ${{ github.workspace }}/vcpkg-bincache
           VCPKG_INSTALL_OPTIONS: --clean-after-build
           VCPKG_TRIPLET: ${{ env.TRIPLET }}
-          OPENMS_TARGETS: OpenMS OpenNuXL PercolatorAdapter FileConverter
+          OPENMS_TARGETS: OpenMS OpenNuXL
         run: |
           native/scripts/build-openms.sh openms openms/build
           df -h /
@@ -244,7 +276,7 @@ jobs:
       - name: The bundled OpenNuXL
         run: |
           cat src-tauri/resources/nuxl/build.json
-          for tool in OpenNuXL PercolatorAdapter FileConverter; do
+          for tool in OpenNuXL; do
             echo "$tool $(src-tauri/resources/nuxl/bin/$tool --help 2>&1 | grep -m1 'Version:')"
           done
           src-tauri/resources/nuxl/dotnet/dotnet --list-runtimes
@@ -282,7 +314,7 @@ jobs:
           key: ${{ steps.testdata-cache.outputs.cache-primary-key }}
 
       # (with NUXL_RAW_EXAMPLE and NUXL_D_EXAMPLE from the step above, the real_nuxl tests also search a .raw and a
-      # .d with the bundled OpenNuXL and FileConverter, the .raw through the bundled .NET runtime)
+      # .d with the bundled OpenNuXL, the .raw through the bundled .NET runtime, and check their mz views)
       - name: Unit tests (cargo test, with the bundled OpenNuXL)
         working-directory: src-tauri
         env:
@@ -437,6 +469,23 @@ jobs:
         if: steps.bundle.outputs.cache-hit != 'true'
         run: git -C openms submodule update --init --depth 1 vcpkg
 
+      # (vcpkg's asset cache: as in the Linux job)
+      - name: Restore vcpkg's asset cache
+        id: assets
+        uses: actions/cache/restore@v6
+        with:
+          path: vcpkg-assets
+          key: vcpkg-assets-v1-${{ runner.os }}
+          restore-keys: vcpkg-assets-v1-${{ runner.os }}-
+
+      - name: vcpkg's asset cache for the build
+        if: steps.bundle.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p vcpkg-assets
+          assets=$PWD/vcpkg-assets
+          if command -v cygpath >/dev/null; then assets=$(cygpath -m "$assets"); fi
+          echo "X_VCPKG_ASSET_SOURCES=clear;x-azurl,file://$assets/,,readwrite" >> "$GITHUB_ENV"
+
       - name: Restore vcpkg's binary cache
         if: steps.bundle.outputs.cache-hit != 'true'
         id: vcpkg
@@ -482,7 +531,17 @@ jobs:
           path: vcpkg-bincache
           key: ${{ steps.vcpkg.outputs.cache-primary-key }}-${{ hashFiles('vcpkg-bincache/**') }}
 
-      - name: Build OpenMS (libOpenMS, OpenNuXL, PercolatorAdapter, FileConverter)
+      # (with what this run downloaded; not saved again when nothing was)
+      - name: Save vcpkg's asset cache
+        if: >-
+          always() && steps.bundle.outputs.cache-hit != 'true' && hashFiles('vcpkg-assets/**') != '' &&
+          steps.assets.outputs.cache-matched-key != format('{0}-{1}', steps.assets.outputs.cache-primary-key, hashFiles('vcpkg-assets/**'))
+        uses: actions/cache/save@v6
+        with:
+          path: vcpkg-assets
+          key: ${{ steps.assets.outputs.cache-primary-key }}-${{ hashFiles('vcpkg-assets/**') }}
+
+      - name: Build OpenMS (libOpenMS, OpenNuXL)
         if: steps.bundle.outputs.cache-hit != 'true' && steps.configure.outcome == 'success'
         id: openms
         env:
@@ -491,7 +550,7 @@ jobs:
           VCPKG_BINARY_CACHE: ${{ github.workspace }}/vcpkg-bincache
           VCPKG_INSTALL_OPTIONS: --clean-after-build
           VCPKG_TRIPLET: ${{ env.TRIPLET }}
-          OPENMS_TARGETS: OpenMS OpenNuXL PercolatorAdapter FileConverter
+          OPENMS_TARGETS: OpenMS OpenNuXL
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
           CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -546,7 +605,7 @@ jobs:
       - name: The bundled OpenNuXL
         run: |
           cat src-tauri/resources/nuxl/build.json
-          for tool in OpenNuXL PercolatorAdapter FileConverter; do
+          for tool in OpenNuXL; do
             echo "$tool $(src-tauri/resources/nuxl/bin/$tool --help 2>&1 | grep -m1 'Version:')"
           done
           src-tauri/resources/nuxl/dotnet/dotnet --list-runtimes
@@ -579,7 +638,7 @@ jobs:
           key: ${{ steps.testdata-cache.outputs.cache-primary-key }}
 
       # (with NUXL_RAW_EXAMPLE and NUXL_D_EXAMPLE from the step above, also a .raw and a .d search with the bundled
-      # OpenNuXL and FileConverter, the .raw through the bundled .NET runtime)
+      # OpenNuXL, the .raw through the bundled .NET runtime, and their mz views)
       - name: The shim with the bundled OpenNuXL (real_nuxl)
         working-directory: src-tauri
         env:
@@ -699,6 +758,23 @@ jobs:
         if: steps.bundle.outputs.cache-hit != 'true'
         run: git -C openms submodule update --init --depth 1 vcpkg
 
+      # (vcpkg's asset cache: as in the Linux job)
+      - name: Restore vcpkg's asset cache
+        id: assets
+        uses: actions/cache/restore@v6
+        with:
+          path: vcpkg-assets
+          key: vcpkg-assets-v1-${{ runner.os }}
+          restore-keys: vcpkg-assets-v1-${{ runner.os }}-
+
+      - name: vcpkg's asset cache for the build
+        if: steps.bundle.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p vcpkg-assets
+          assets=$PWD/vcpkg-assets
+          if command -v cygpath >/dev/null; then assets=$(cygpath -m "$assets"); fi
+          echo "X_VCPKG_ASSET_SOURCES=clear;x-azurl,file://$assets/,,readwrite" >> "$GITHUB_ENV"
+
       - name: Restore vcpkg's binary cache
         if: steps.bundle.outputs.cache-hit != 'true'
         id: vcpkg
@@ -748,7 +824,17 @@ jobs:
           path: vcpkg-bincache
           key: ${{ steps.vcpkg.outputs.cache-primary-key }}-${{ hashFiles('vcpkg-bincache/**') }}
 
-      - name: Build OpenMS (libOpenMS, OpenNuXL, PercolatorAdapter, FileConverter)
+      # (with what this run downloaded; not saved again when nothing was)
+      - name: Save vcpkg's asset cache
+        if: >-
+          always() && steps.bundle.outputs.cache-hit != 'true' && hashFiles('vcpkg-assets/**') != '' &&
+          steps.assets.outputs.cache-matched-key != format('{0}-{1}', steps.assets.outputs.cache-primary-key, hashFiles('vcpkg-assets/**'))
+        uses: actions/cache/save@v6
+        with:
+          path: vcpkg-assets
+          key: ${{ steps.assets.outputs.cache-primary-key }}-${{ hashFiles('vcpkg-assets/**') }}
+
+      - name: Build OpenMS (libOpenMS, OpenNuXL)
         if: steps.bundle.outputs.cache-hit != 'true' && steps.configure.outcome == 'success'
         id: openms
         env:
@@ -760,7 +846,7 @@ jobs:
           VCPKG_INSTALL_OPTIONS: --clean-after-build;--x-buildtrees-root=D:/vb;--x-packages-root=D:/vp
           VCPKG_TRIPLET: ${{ env.TRIPLET }}
           OPENMS_CMAKE_ARGS: -DMT_REQUIRE_OPENMP=ON
-          OPENMS_TARGETS: OpenMS OpenNuXL PercolatorAdapter FileConverter
+          OPENMS_TARGETS: OpenMS OpenNuXL
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
           CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -811,7 +897,7 @@ jobs:
       - name: The bundled OpenNuXL
         run: |
           cat src-tauri/resources/nuxl/build.json
-          for tool in OpenNuXL PercolatorAdapter FileConverter; do
+          for tool in OpenNuXL; do
             echo "$tool $(src-tauri/resources/nuxl/bin/$tool.exe --help 2>&1 | grep -m1 'Version:')"
           done
           src-tauri/resources/nuxl/dotnet/dotnet.exe --list-runtimes
@@ -845,7 +931,7 @@ jobs:
           key: ${{ steps.testdata-cache.outputs.cache-primary-key }}
 
       # (with NUXL_RAW_EXAMPLE and NUXL_D_EXAMPLE from the step above, also a .raw and a .d search with the bundled
-      # OpenNuXL and FileConverter, the .raw through the bundled .NET runtime)
+      # OpenNuXL, the .raw through the bundled .NET runtime, and their mz views)
       - name: The shim with the bundled OpenNuXL (real_nuxl)
         working-directory: src-tauri
         env:
