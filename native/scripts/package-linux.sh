@@ -71,6 +71,51 @@ sed -i 's/^Package: .*/Package: nuxl/' "$debroot/pkg/DEBIAN/control"
 dpkg-deb --root-owner-group -b "$debroot/pkg" "$deb" >/dev/null
 rm -rf "$debroot"
 
+# --- the AppImage tools, fetched and checked ----------------------------------------------------------
+# Tauri's AppImage step downloads AppRun, linuxdeploy and linuxdeploy's AppImage plugin into its tool cache ($TOOLS)
+# when they are not there, and keeps whatever a download that did not fail returned. In CI (2026-12-01, while GitHub
+# was rate-limiting the runners) that was twice an error page, an XML document: an AppImage whose AppRun is not a
+# program (it does not start), and a linuxdeploy that does not run. So the tools are fetched here first, with
+# retries, and kept only when they are ELF executables (the AppImages type-2 ones); Tauri finds them and downloads
+# nothing. Names and URLs are tauri-bundler's (src/bundle/linux/appimage/linuxdeploy.rs, `prepare_tools`, with its
+# LINUXDEPLOY_COMMIT_HASH); after the bundle every tool of the cache is checked again, so that a CLI that names them
+# otherwise (and downloaded its own, unchecked) fails there, saying which.
+arch=$(uname -m) # (x86_64, aarch64: the target's first part, which tauri-bundler names the tools by)
+LINUXDEPLOY=07333c6
+magic() { od -An -tx1 -j "$2" -N "$3" "$1" 2>/dev/null | tr -d ' \n'; }
+is_elf() { [ "$(magic "$1" 0 4)" = 7f454c46 ]; }
+is_appimage() { is_elf "$1" && [ "$(magic "$1" 8 3)" = 414902 ]; } # "AI\x02" at offset 8: AppImage type 2
+fetch_tool() { # <file name in $TOOLS> <url> <is_elf | is_appimage>
+  local target=$TOOLS/$1 url=$2 check=$3 attempt what=program
+  if [ "$check" = is_appimage ]; then what=AppImage; fi
+  if [ -f "$target" ] && "$check" "$target"; then return; fi
+  rm -f "$target"
+  mkdir -p "$TOOLS"
+  for attempt in 1 2 3 4 5; do
+    if curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 -o "$target.part" "$url" && "$check" "$target.part"; then
+      chmod +x "$target.part"
+      mv "$target.part" "$target"
+      return
+    fi
+    echo "warning: $url gave no $what (attempt $attempt of 5): $(head -c 120 "$target.part" 2>/dev/null | tr -c '[:print:]' ' ')" >&2
+    rm -f "$target.part"
+    [ "$attempt" = 5 ] || sleep $((attempt * 20))
+  done
+  die "$url could not be downloaded as a working tool"
+}
+check_tools() { # every AppImage tool in Tauri's cache is a program
+  local f
+  for f in "$TOOLS"/AppRun-* "$TOOLS"/linuxdeploy-*.AppImage; do
+    [ -e "$f" ] || continue
+    is_elf "$f" || die "$f is no program (tauri-bundler downloaded it: does it name its tools otherwise than LINUXDEPLOY=$LINUXDEPLOY here?)"
+  done
+}
+fetch_tool "AppRun-$arch" "https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-$arch" is_elf
+fetch_tool "linuxdeploy-$LINUXDEPLOY-$arch.AppImage" \
+  "https://github.com/tauri-apps/binary-releases/releases/download/linuxdeploy-$LINUXDEPLOY/linuxdeploy-$arch.AppImage" is_appimage
+fetch_tool linuxdeploy-plugin-appimage.AppImage \
+  "https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-$arch.AppImage" is_appimage
+
 # --- the AppImage, without resources/nuxl -------------------------------------------------------------
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -101,6 +146,7 @@ EOF
 else
   npx tauri bundle --bundles appimage --config "$work/no-nuxl.json"
 fi
+check_tools
 
 appdir=$(find "$BUNDLE_DIR/appimage" -maxdepth 1 -name '*.AppDir' -type d | head -n 1)
 appimage=$(find "$BUNDLE_DIR/appimage" -maxdepth 1 -name '*.AppImage' -type f | head -n 1)
