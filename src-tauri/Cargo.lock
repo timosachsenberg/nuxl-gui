@@ -2138,7 +2138,7 @@ dependencies = [
 
 [[package]]
 name = "nuxl-desktop"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "crc32fast",
  "flate2",
