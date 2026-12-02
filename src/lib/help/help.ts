@@ -39,7 +39,30 @@ export const helpSections: HelpSection[] = [
       { term: 'Protocol', text: 'The nucleic acid and the cross-linking chemistry (e.g. RNA-UV (U), DNA-UV, RNA-DEB): it sets which nucleotides and adducts OpenNuXL looks for. Longest adduct limits their length; 0 searches linear peptides only.' },
       { term: 'Scoring', text: '"Slow: all losses" scores the adducts with all their neutral losses; "Fast: total loss only" scores fewer and runs quicker.' },
       { term: 'Tolerances, enzyme, modifications', text: 'As in any database search: precursor and fragment mass tolerance, the protease and its missed cleavages, fixed and variable modifications, charges and peptide length.' },
-      { term: 'Peptide FDR, cross-link FDR', text: 'Peptide PSMs and cross-link PSMs are each held to their own false discovery rate, file by file.' },
+      {
+        term: 'Peptide FDR, cross-link FDR',
+        text:
+          'The cutoffs of the results: a PSM counts only if its q-value is at or below the FDR of its kind. At 1 %, about 1 in 100 of the PSMs kept is expected to be false. ' +
+          'Peptide PSMs (without a cross-link) and cross-link PSMs are held to their own FDR, because cross-links score differently; a peptide PSM must also be within the peptide FDR at the peptide level (see Terms, Peptide-level q-value). ' +
+          'The results can tighten both later; a looser cutoff needs a new search.',
+      },
+      {
+        term: 'Cross-link peptide FDR (Advanced)',
+        text:
+          'Off by default. When set, a cross-link PSM also needs its peptide to be within this FDR: all PSMs of a peptide sequence count as one, with the score of the best of them, and compete with the decoy peptides. ' +
+          'It removes peptides that only weak PSMs support, mostly peptides of a single PSM that pass the cross-link FDR by chance. Set it (e.g. 1 %) when you report cross-linked peptides rather than single PSMs.',
+      },
+      {
+        term: 'FDR estimated: per file or over all files (Advanced)',
+        text:
+          'Per file (the default) is how OpenNuXL estimates it: each file is held to the FDRs on its own. For PSMs that adds up correctly, for peptides it does not: over several files, a false PSM of any file becomes a peptide of its own, so the peptides of all files together are more often false than the FDR says. ' +
+          'Over all files estimates the q-values once from the PSMs and decoys of every file, so that a peptide is held to the FDR of the whole search. Choose it when you compare or report peptides across files (replicates, conditions); with one file both are the same. The Overview says which one a search used.',
+      },
+      {
+        term: "Short cross-links' own FDR (Advanced)",
+        text:
+          'Cross-links of short peptides (at most 9 residues) with long adducts (2 nucleotides or more) carry little evidence of their peptide and are more often false at the same score. In an FDR group of their own they are held to the FDR apart from the other cross-links, so that they do not take a share of the false ones that the others would not. Auto (the default) forms the group when they have enough decoys.',
+      },
       { term: 'Advanced, All parameters', text: 'Advanced shows a few more settings (threads, isotopes, …); All parameters lists every parameter of OpenNuXL, with a search box.' },
       { term: 'Presets', text: 'Save as preset keeps the current settings under a name; the Preset menu brings them back.' },
       { term: 'Rescoring', text: 'With 1,000 PSMs or more per file, Percolator rescores them; below that OpenNuXL keeps its own scores and the results say so.' },
@@ -49,7 +72,7 @@ export const helpSections: HelpSection[] = [
     id: 'results',
     title: 'Results',
     items: [
-      { term: 'Key figures', text: 'Proteins, peptides and PSMs the search found at its cutoffs (peptide FDR and cross-link FDR), the samples and the median precursor mass error.' },
+      { term: 'Key figures', text: 'Proteins, peptides and PSMs the search found at its cutoffs (its FDRs, which the Overview lists, with whether they were estimated per file or over all files), the samples and the median precursor mass error.' },
       { term: 'Overview', text: 'The search\'s settings, each file\'s outcome (PSMs, whether Percolator ran) and charts of the adducts and the cross-linked amino acids.' },
       { term: 'Proteins, Peptides, PSMs', text: 'Tables at three levels. Click a column header to sort; the search box and the filters above narrow the rows; Columns shows or hides columns; Export CSV or TSV saves the rows as shown.' },
       { term: 'Protein row', text: 'Opens the protein panel beside the table (see Protein panel).' },
@@ -103,6 +126,11 @@ export const helpSections: HelpSection[] = [
       { term: 'Shifted ions', text: 'Fragment ions that carry the adduct, or part of it, and are shifted by its mass.' },
       { term: 'Marker ions', text: 'Ions of the nucleic acid itself (e.g. its bases), a sign of a cross-link.' },
       { term: 'FDR, q-value', text: 'The false discovery rate is estimated with decoys (sequences that cannot be in the sample). A PSM\'s q-value is the lowest FDR at which it is accepted.' },
+      {
+        term: 'Peptide-level q-value',
+        text:
+          'The q-value of a peptide rather than of one PSM: each peptide sequence is represented by its best PSM, which competes with the best PSMs of the decoy peptides. A peptide PSM counts only if its peptide is within the peptide FDR too; a cross-link PSM only when Cross-link peptide FDR is set. The PSM view shows it.',
+      },
       { term: 'PEP', text: 'Posterior error probability: the chance that this one PSM is wrong (Percolator).' },
       { term: 'Percolator', text: 'Rescores the PSMs with machine learning when a file has enough of them (1,000 PSMs).' },
       { term: 'Contaminants', text: 'Common contaminant proteins (cRAP) added to the database; marked, and hidden in the tables by default.' },
