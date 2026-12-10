@@ -268,6 +268,9 @@ fn parameters_are_typed_and_named_as_opennuxl_names_them() {
         "NuXL:only_xl": false,
         "filter": ["filter_pc_mass_error", "autotune"],
         "window_size": 75.5,
+        "isobaric:type": "tmt10plex",
+        "isobaric:isotope_correction": false,
+        "isobaric:reporter_mass_shift": 0.003,
     });
     let args = args_of(&request(&[&i.mzml], &i.fasta, false, params), &out);
     let one = |flag: &str| values_of(&args, flag);
@@ -280,6 +283,13 @@ fn parameters_are_typed_and_named_as_opennuxl_names_them() {
     );
     assert_eq!(one("-fragment:mass_tolerance"), strings(&["0.02"]));
     assert_eq!(one("-peptide:enzyme"), strings(&["Trypsin/P"]));
+    assert_eq!(one("-isobaric:type"), strings(&["tmt10plex"]));
+    assert_eq!(
+        one("-isobaric:isotope_correction"),
+        strings(&["false"]),
+        "the isotope correction is a true/false choice"
+    );
+    assert_eq!(one("-isobaric:reporter_mass_shift"), strings(&["0.003"]));
     assert_eq!(
         one("-peptide:clip_nterm_methionine"),
         strings(&["false"]),

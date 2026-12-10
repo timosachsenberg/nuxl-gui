@@ -66,6 +66,12 @@ export const helpSections: HelpSection[] = [
       { term: 'Advanced, All parameters', text: 'Advanced shows a few more settings (threads, isotopes, …); All parameters lists every parameter of OpenNuXL, with a search box.' },
       { term: 'Presets', text: 'Save as preset keeps the current settings under a name; the Preset menu brings them back.' },
       { term: 'Rescoring', text: 'With 1,000 PSMs or more per file, Percolator rescores them; below that OpenNuXL keeps its own scores and the results say so.' },
+      {
+        term: 'Quantification: isobaric labels',
+        text:
+          'For TMT or iTRAQ labelled samples: OpenNuXL reads the reporter ion intensities of each PSM\'s spectrum (of its MS3 spectrum for SPS-MS3 data), corrected for the isotopic impurities of the labels unless Isotope correction is off. ' +
+          'The PSM table shows one column per channel, also in its CSV export; they are not normalized, and peptides and proteins have none. The labels must be fixed modifications (e.g. TMT6plex on K and the N-terminus): the card offers to add them.',
+      },
     ],
   },
   {

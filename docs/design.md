@@ -20,8 +20,8 @@ OpenNuXL's options and outputs are those of OpenMS `develop` (pinned in `native/
 | Outputs | QPX Parquet | idXML (all hits, and FDR-filtered cross-links and peptides) and TSV reports |
 | Rescoring | Percolator + PeptDeep | Percolator (built into OpenMS, in OpenNuXL's process: `-percolator_backend builtin`, OpenMS#10843); OpenNuXL skips it below 1000 PSMs |
 | Decoys | ProSE's | always OpenNuXL's own (prefix `DECOY_`): its FDR, filtered outputs and Percolator exist only with them, so a database's own decoys are left out of `database.fasta` (with a note) |
-| Settings | enzyme, tolerances, modifications, FDR, ... | the same plus the **NuXL preset** (cross-linking protocol: RNA-UV (U), DNA-UV, RNA-DEB, ...), the longest nucleotide adduct (`NuXL:length`), scoring (`fast`/`slow`), cross-link FDR |
-| Results | proteins, peptides, PSMs, QC, open-search panels | the same levels, each PSM marked **cross-link or peptide**, with its **adduct**, its **cross-linked residue** (localization) and NuXL's own fragment annotation; Proteins show the cross-linked sites |
+| Settings | enzyme, tolerances, modifications, FDR, ... | the same plus the **NuXL preset** (cross-linking protocol: RNA-UV (U), DNA-UV, RNA-DEB, ...), the longest nucleotide adduct (`NuXL:length`), scoring (`fast`/`slow`), cross-link FDR, isobaric labels (TMT, iTRAQ: `isobaric:type`) |
+| Results | proteins, peptides, PSMs, QC, open-search panels | the same levels, each PSM marked **cross-link or peptide**, with its **adduct**, its **cross-linked residue** (localization) and NuXL's own fragment annotation, and with isobaric labels the reporter ion intensity of each channel; Proteins show the cross-linked sites |
 | PSM view | observed vs PeptDeep prediction | observed peaks (the QPX mz view of each run, which OpenNuXL writes with `-out_qpx`, as ProSE its own; any kind of input) with NuXL's annotation (shifted ions, marker ions); mirror against the theoretical b/y ions |
 
 The inputs in New search (`src/lib/search/files.ts`, `form.svelte.ts`): "Add files" opens a file dialog for mzML
@@ -224,6 +224,15 @@ The reading of the spectra is the reader's load, whichever it is: `loading mzML`
   Percolator's PEP when it is there;
 - `tables.psms.xl` (see `types.ts`): per PSM row whether it is a cross-link, its adduct, nucleotide, site and
   site score, FDR group, peptide-level q-value (`peptide q-value`) and NuXL's fragment annotation;
+- isobaric quantification (`isobaric:type`, the search form's Quantification card, which also offers the label's
+  fixed modifications): OpenNuXL annotates every hit with the reporter ion intensities of its spectrum
+  (`isobaric_intensity_<channel>`; of its MS3 spectrum for SPS-MS3 data; isotope corrected unless
+  `isobaric:isotope_correction` is off; not normalized) and the precursor purity (`isobaric_purity`). The reader
+  keeps the channels of the search in the order of the labels (`126`, `127N`, `127C`, ...; `reporters.ts`) in
+  `xl.reporterChannels`, the intensities row-major in `xl.reporterIntensity` (NaN: the spectrum was not quantified)
+  and the purity in `xl.reporterPurity`. The PSM table has one column per channel (`reporter:<channel>`, grouped under
+  "Reporter ions", hidden together from the Columns menu) and the purity (hidden at first); the CSV export writes
+  them. Peptides and proteins have no reporter intensities (no normalization or summarization);
 - a peptide PSM is within the peptide FDR t as OpenNuXL would report it at `report:peptideFDR` t: PSM q-value ≤ t and
   `peptide q-value` < t (NuXLFDR filters on both); a cross-link PSM by its q-value ≤ the cross-link FDR and, at a
   cross-link peptide FDR u < 1, its `peptide q-value` < u (as NuXLFDR at `report:xl_peptidelevel_FDR` u; OpenNuXL
@@ -349,7 +358,8 @@ TargetedFileConverter cannot read the bracket names (AASequence takes a bracket 
 
 ## 6. Left out (for now)
 
-PeptDeep; open search; Percolator trained once over all files (the FDR over all files, §5, pools the runs' own PEPs);
+PeptDeep; open search; the normalization of reporter ion intensities and their summary per peptide and protein, and
+a design of the channels (multiplexed SDRF stays one row per file); Percolator trained once over all files (the FDR over all files, §5, pools the runs' own PEPs);
 OpenNuXL's `optimize`, `RTpredict` and `pcrecalibration` filters;
 custom presets files. Inputs: `.mzML.gz` and zipped `.d` folders (`.d.zip`: unpack them first), `.d` folders without
 timsTOF data (Agilent, Waters), Waters `.raw` folders and mzPeak (which OpenNuXL reads, but the app does not take);

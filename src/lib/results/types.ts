@@ -88,4 +88,17 @@ export type CrossLinkColumns = {
    * ion mobility (timsTOF: 1/K0 converted to CCS); NaN: none. The spectral library converts it back to 1/K0.
    */
   ccs: Float64Array
+  /**
+   * Isobaric (TMT, iTRAQ) quantification (OpenNuXL's isobaric:type): the reporter channels of the search, in the order
+   * of the labels ('126', '127N', '127C', ...); [] without quantification (reporters.ts)
+   */
+  reporterChannels: string[]
+  /**
+   * The reporter ion intensities (isobaric_intensity_<channel>), row-major, count * reporterChannels.length:
+   * reporterIntensity[i * reporterChannels.length + c]. Isotope corrected unless the search turned that off, not
+   * normalized. NaN: the spectrum was not quantified (no MS3 spectrum, a scan window that misses reporter ions)
+   */
+  reporterIntensity: Float64Array
+  /** The precursor purity of the spectrum (isobaric_purity, 0 to 1); NaN: unknown or not quantified */
+  reporterPurity: Float64Array
 }

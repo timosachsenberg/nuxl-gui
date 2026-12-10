@@ -409,6 +409,9 @@ export function noCrossLinks(count: number): CrossLinkColumns {
     annotation: new Array<string>(count).fill(''),
     nuxlScore: new Float64Array(count).fill(NaN),
     ccs: new Float64Array(count).fill(NaN),
+    reporterChannels: [],
+    reporterIntensity: new Float64Array(0),
+    reporterPurity: new Float64Array(count).fill(NaN),
   }
 }
 

@@ -11,6 +11,7 @@ import { parseAccession, parseDescription } from './display'
 import { baseName, type Level, type PeptideCounts, type ResultModel } from './model'
 import { firstOccurrence, occurrences, peptideSite, positionText, proteinSites, psmSite, rangeSortKey, siteSortKey, siteText } from './positions'
 import { proteinXlSites } from './protein'
+import { reporterChannelOf, reporterId, reportersColumn } from './reporters'
 
 type Get<T> = (m: ResultModel, row: number, peptideCounts: PeptideCounts) => T
 
@@ -152,6 +153,8 @@ const psms: Record<string, ColumnDef> = {
   ),
   siteScore: num('Site score', (m, i) => m.tables.psms.xl.siteScore[i]),
   fdrGroup: str('FDR group', (m, i) => m.tables.psms.xl.fdrGroup[i]),
+  // isobaric quantification: the precursor purity of the spectrum (the reporter channels are "reporter:<channel>")
+  reporterPurity: num('Reporter purity', (m, i) => m.tables.psms.xl.reporterPurity[i]),
   // where its peptide is in the proteins, and the cross-linked residue there (localized cross-links only)
   ...positionColumns((m, i) => m.tables.psms.peptide[i], psmSite),
   // the user's mark (curation.ts): sorts accepted, rejected, then the PSMs without a mark; prints its name
@@ -172,7 +175,8 @@ const tables: Record<Level, Record<string, ColumnDef>> = { proteins, peptides, p
 /**
  * The column `id` of a level, or `undefined`. "sample:<n>" is the count of sample column n (proteins
  * and peptides; the protein counts are at the search's PSM FDR, the peptide counts are the third
- * argument of the getter).
+ * argument of the getter). "reporter:<channel>" is the reporter ion intensity of a channel of the isobaric
+ * quantification (PSMs).
  */
 export function columnDef(m: ResultModel, level: Level, id: string): ColumnDef | undefined {
   if (id === 'score' && level !== 'peptides') {
@@ -180,6 +184,14 @@ export function columnDef(m: ResultModel, level: Level, id: string): ColumnDef |
     return { ...tables[level].score, header: level === 'psms' ? name : `Best ${name}` }
   }
   if (Object.hasOwn(tables[level], id)) return tables[level][id]
+  const channel = level === 'psms' ? reporterChannelOf(id) : null
+  if (channel !== null) {
+    const xl = m.tables.psms.xl
+    const c = xl.reporterChannels.indexOf(channel)
+    if (c < 0) return undefined
+    const n = xl.reporterChannels.length
+    return num(`Reporter ${channel}`, (m, i) => m.tables.psms.xl.reporterIntensity[i * n + c])
+  }
   const match = level !== 'psms' ? /^sample:(\d+)$/.exec(id) : null
   const sample = match ? Number(match[1]) : -1
   if (sample < 0 || sample >= m.samples.length) return undefined
@@ -190,11 +202,15 @@ export function columnDef(m: ResultModel, level: Level, id: string): ColumnDef |
     : num(header, (_, k, c) => c.perSample[k * nS + sample])
 }
 
-/** The ids of `columns` with "samples" replaced by "sample:0" ... "sample:<n - 1>". Unknown ids throw. */
+/**
+ * The ids of `columns` with "samples" replaced by "sample:0" ... "sample:<n - 1>", and "reporters" by the reporter
+ * channels of the PSMs ("reporter:126", ...). Unknown ids throw.
+ */
 export function expandColumns(m: ResultModel, level: Level, columns: string[]): string[] {
   const ids: string[] = []
   for (const id of columns) {
     if (id === 'samples' && level !== 'psms') for (let s = 0; s < m.samples.length; s++) ids.push(`sample:${s}`)
+    else if (id === reportersColumn && level === 'psms') for (const c of m.tables.psms.xl.reporterChannels) ids.push(reporterId(c))
     else if (columnDef(m, level, id)) ids.push(id)
     else throw new Error(`Unknown column "${id}" of the ${level} table`)
   }

@@ -6,6 +6,7 @@ import { formatPercent, formatQ } from '../format/fdr'
 import { columnDef } from './columns'
 import { parseDescription, sampleHeader } from './display'
 import type { Level, ResultModel } from './model'
+import { reporterChannelOf, reporterId, reportersColumn } from './reporters'
 
 export type ColumnSpec = {
   id: string
@@ -56,6 +57,15 @@ function col(id: string, header: string, width: number | 'auto', align: 'left' |
 function sampleSpecs(m: ResultModel): ColumnSpec[] {
   return m.samples.map((s) =>
     col(`sample:${s.index}`, sampleHeader(s), 56, 'right', { group: s.condition ?? undefined, title: s.label, ariaLabel: s.label }),
+  )
+}
+
+/** The reporter ion intensity columns of an isobaric quantification (PSMs), in the order of the labels. */
+function reporterSpecs(m: ResultModel): ColumnSpec[] {
+  const title = (c: string) =>
+    `Reporter ion intensity of channel ${c} (OpenNuXL’s isobaric quantification of the spectrum; not normalized). “–”: the spectrum was not quantified`
+  return m.tables.psms.xl.reporterChannels.map((c) =>
+    col(reporterId(c), c, 76, 'right', { group: 'Reporter ions', title: title(c), ariaLabel: `Reporter ${c}` }),
   )
 }
 
@@ -116,6 +126,10 @@ export function columnSpecs(m: ResultModel, level: Level): ColumnSpec[] {
     col('precursorError', 'Error (ppm)', 106, 'right', { sortKey: 'precursorErrorPpm', csv: ['precursorErrorPpm'], title: 'Precursor mass error' }),
     col('score', columnDef(m, 'psms', 'score')!.header, 130, 'right'),
     col('qValue', 'q-value', 90, 'right'),
+    ...reporterSpecs(m),
+    ...(m.tables.psms.xl.reporterChannels.length > 0
+      ? [col('reporterPurity', 'Purity', 70, 'right', { optional: 'hidden', title: 'Precursor purity of the spectrum: the share of the precursor in its isolation window (isobaric quantification)' })]
+      : []),
     col('curation', 'Curation', 96, 'left', { optional: 'shown', title: 'Your mark of the PSM: accepted or rejected (the PSM view, keys A and R)' }),
     col('note', 'Note', 180, 'left', { sortKey: 'curationNote', csv: ['curationNote'], optional: 'hidden', title: 'Your note on the PSM (the PSM view)' }),
     col('pep', 'PEP', 70, 'right', { optional: 'hidden', title: 'Posterior error probability (Percolator)' }),
@@ -144,10 +158,11 @@ export function defaultHidden(specs: ColumnSpec[], m: ResultModel): string[] {
   return hidden
 }
 
-/** The columns not hidden; "samples" in `hidden` stands for all per-sample columns. */
+/** The columns not hidden; "samples" in `hidden` stands for all per-sample columns, "reporters" for all reporter channels. */
 export function visibleSpecs(specs: ColumnSpec[], hidden: readonly string[]): ColumnSpec[] {
   const noSamples = hidden.includes(samplesColumn)
-  return specs.filter((s) => !hidden.includes(s.id) && !(noSamples && isSample(s.id)))
+  const noReporters = hidden.includes(reportersColumn)
+  return specs.filter((s) => !hidden.includes(s.id) && !(noSamples && isSample(s.id)) && !(noReporters && reporterChannelOf(s.id) !== null))
 }
 
 /** The `columns.ts` ids the CSV of these columns writes, in their order. */

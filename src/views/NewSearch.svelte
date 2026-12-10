@@ -1,12 +1,13 @@
 <script lang="ts">
   // New search (mockup 1): spectra with the experimental design, the protein database, the search
-  // settings and rescoring, with a sticky footer to start the search. mzML, Thermo .raw and FASTA files
+  // settings, the quantification (isobaric labels) and rescoring, with a sticky footer to start the search. mzML, Thermo .raw and FASTA files
   // and Bruker timsTOF .d folders can be dropped anywhere on the window (from the file manager: their paths, desktop.ts).
   // Under the title: where the search will be saved, which can be changed (SearchesFolder).
   import SearchesFolder from '$lib/components/history/SearchesFolder.svelte'
   import DatabaseCard from '$lib/components/search/DatabaseCard.svelte'
   import DesignTable from '$lib/components/search/DesignTable.svelte'
   import EmptyState from '$lib/components/search/EmptyState.svelte'
+  import QuantificationCard from '$lib/components/search/QuantificationCard.svelte'
   import RescoringCard from '$lib/components/search/RescoringCard.svelte'
   import SearchFooter from '$lib/components/search/SearchFooter.svelte'
   import SettingsCard from '$lib/components/search/SettingsCard.svelte'
@@ -70,6 +71,7 @@
   {/if}
   <DatabaseCard />
   <SettingsCard />
+  <QuantificationCard />
   <RescoringCard />
   <SearchFooter />
 </section>

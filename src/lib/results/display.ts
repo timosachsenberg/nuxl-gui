@@ -101,6 +101,16 @@ export function formatCount(n: number): string {
 }
 
 /**
+ * A reporter ion intensity in a cell: below a million rounded, with thousands separators ("12,345"), else in scientific
+ * notation with three significant digits ("1.23e6"); NaN is "–".
+ */
+export function formatIntensity(x: number): string {
+  if (x !== x) return '–'
+  if (Math.abs(x) < 1e6) return counts.format(Math.round(x))
+  return x.toExponential(2).replace('e+', 'e')
+}
+
+/**
  * A q-value in a cell: two significant digits, below 0.001 "< 0.001" (also 0: no decoy scored as high; the
  * digits below are NuXLFDR's tie-break of up to 1e-5 by score, not an error rate); NaN is "–".
  */
