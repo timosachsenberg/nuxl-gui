@@ -160,6 +160,18 @@ describe('the search request', () => {
     expect('FDR:PSM' in searchRequest()!.settings.parameters).toBe(false)
   })
 
+  test('isobaric labels: a label on lysine that is variable stays variable only (no fixed copy) in what OpenNuXL gets', async () => {
+    await form.addFiles(['/r/run.mzML', '/db/db.fasta'])
+    await settle()
+    form.setParam('modifications:fixed', ['TMT6plex (N-term)'])
+    form.setParam('modifications:variable', ['TMT6plex (K)'])
+    form.setParam('isobaric:type', 'tmt6plex')
+    const parameters = searchRequest()!.settings.parameters
+    expect(parameters['isobaric:type']).toBe('tmt6plex')
+    expect(parameters['modifications:fixed']).toEqual(['TMT6plex (N-term)'])
+    expect(parameters['modifications:variable']).toEqual(['TMT6plex (K)'])
+  })
+
   test('every preset sends only names the shim lets through', async () => {
     await form.addFiles(['/r/run.mzML', '/db/db.fasta'])
     await settle()

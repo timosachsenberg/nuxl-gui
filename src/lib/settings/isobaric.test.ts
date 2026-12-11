@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ISOBARIC_LABELS, labelModifications, missingLabelModifications } from './isobaric'
+import { ISOBARIC_LABELS, labelModifications, labelUses, missingLabelModifications } from './isobaric'
 import { MODIFICATION_NAMES, NUXL_PARAMETERS } from './nuxl'
 
 describe('isobaric quantification', () => {
@@ -19,9 +19,23 @@ describe('isobaric quantification', () => {
     expect(labelModifications('tmt35plex')).toEqual([])
   })
 
-  it('finds the label modifications a search lacks', () => {
-    expect(missingLabelModifications('tmt6plex', ['Carbamidomethyl (C)', 'TMT6plex (K)'])).toEqual(['TMT6plex (N-term)'])
-    expect(missingLabelModifications('itraq4plex', ['iTRAQ4plex (K)', 'iTRAQ4plex (N-term)'])).toEqual([])
-    expect(missingLabelModifications('none', [])).toEqual([])
+  it('finds the label modifications a search lacks, in the fixed and the variable modifications', () => {
+    expect(missingLabelModifications('tmt6plex', ['Carbamidomethyl (C)', 'TMT6plex (K)'], ['Oxidation (M)'])).toEqual(['TMT6plex (N-term)'])
+    expect(missingLabelModifications('itraq4plex', ['iTRAQ4plex (K)', 'iTRAQ4plex (N-term)'], [])).toEqual([])
+    expect(missingLabelModifications('none', [], [])).toEqual([])
+    // a label on lysine that is variable (a cross-link can occupy the lysine amine) is not missing
+    expect(missingLabelModifications('tmt6plex', ['TMT6plex (N-term)'], ['Oxidation (M)', 'TMT6plex (K)'])).toEqual([])
+  })
+
+  it('tells how each label modification is in the search', () => {
+    expect(labelUses('tmt6plex', ['TMT6plex (N-term)'], ['TMT6plex (K)'])).toEqual([
+      { modification: 'TMT6plex (K)', use: 'variable' },
+      { modification: 'TMT6plex (N-term)', use: 'fixed' },
+    ])
+    expect(labelUses('tmt16plex', [], ['Oxidation (M)'])).toEqual([
+      { modification: 'TMTpro (K)', use: 'missing' },
+      { modification: 'TMTpro (N-term)', use: 'missing' },
+    ])
+    expect(labelUses('tmt35plex', [], [])).toEqual([])
   })
 })

@@ -1,15 +1,17 @@
 <script lang="ts">
   // Quantification: isobaric labels (OpenNuXL's `isobaric:type`, TMT or iTRAQ) and the isotope correction
   // (`isobaric:isotope_correction`). OpenNuXL annotates each PSM with the reporter ion intensities of its spectrum
-  // (of its MS3 spectrum for SPS-MS3 data), which the PSM table shows per channel. The label's fixed modifications are
-  // the user's: the card says which are missing and adds them. The reporter m/z tolerance and the intensity threshold
-  // are in the "All parameters" dialog (advanced).
+  // (of its MS3 spectrum for SPS-MS3 data), which the PSM table shows per channel. Choosing a method sets only that:
+  // the label's modifications are the user's search settings. The card shows how each is in the search (fixed or
+  // variable) and adds those in neither list as fixed, never a fixed copy of a variable one (a label on lysine is
+  // variable where a cross-link can occupy the lysine). The reporter m/z tolerance and the intensity threshold are in
+  // the "All parameters" dialog (advanced).
   import { Button } from '$lib/components/ui/button'
   import * as Card from '$lib/components/ui/card'
   import { Label } from '$lib/components/ui/label'
   import { Switch } from '$lib/components/ui/switch'
   import { searchForm as form } from '$lib/search/form.svelte'
-  import { missingLabelModifications } from '$lib/settings/isobaric'
+  import { labelUses } from '$lib/settings/isobaric'
   import { choiceLabel } from '$lib/settings/labels'
   import ChoiceSelect from './ChoiceSelect.svelte'
 
@@ -20,7 +22,10 @@
   const options = $derived((form.entry(TYPE)?.validStrings ?? [type]).map((v) => ({ value: v, label: choiceLabel(TYPE, v) })))
   const correction = $derived(String(form.value(CORRECTION)) === 'true')
   const fixed = $derived(form.value<string[]>('modifications:fixed') ?? [])
-  const missing = $derived(missingLabelModifications(type, fixed))
+  const variable = $derived(form.value<string[]>('modifications:variable') ?? [])
+  const uses = $derived(labelUses(type, fixed, variable))
+  const present = $derived(uses.filter((u) => u.use !== 'missing'))
+  const missing = $derived(uses.filter((u) => u.use === 'missing').map((u) => u.modification))
 
   function addLabels() {
     form.setParam('modifications:fixed', [...fixed, ...missing])
@@ -62,10 +67,19 @@
         </div>
       {/if}
     </div>
-    {#if missing.length > 0}
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t pt-2.5 pb-1 text-xs" data-testid="isobaric-label-hint">
-        <span>The labels are not among the fixed modifications: {missing.join(', ')}.</span>
-        <Button variant="outline" size="sm" class="h-7 px-2.5 text-xs" onclick={addLabels}>Add them</Button>
+    {#if uses.length > 0}
+      <div class="flex flex-col gap-1.5 border-t pt-2.5 pb-1 text-xs" data-testid="isobaric-labels">
+        {#if present.length > 0}
+          <span data-testid="isobaric-label-uses">
+            Labels in the search: {present.map((u) => `${u.modification} ${u.use}`).join(', ')}.
+          </span>
+        {/if}
+        {#if missing.length > 0}
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5" data-testid="isobaric-label-hint">
+            <span>Not in the search: {missing.join(', ')}. The PSMs need the labels as fixed or variable modifications.</span>
+            <Button variant="outline" size="sm" class="h-7 px-2.5 text-xs" onclick={addLabels}>Add as fixed</Button>
+          </div>
+        {/if}
       </div>
     {/if}
   </Card.Content>

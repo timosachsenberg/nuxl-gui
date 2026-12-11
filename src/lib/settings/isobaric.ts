@@ -1,5 +1,7 @@
 // Isobaric (TMT, iTRAQ) quantification of the search (OpenNuXL's `isobaric:type`): the names of the methods and the
-// fixed modifications of their labels, which OpenNuXL does not set itself.
+// modifications of their labels, which OpenNuXL does not set itself. The reporter ion intensities do not depend on
+// them; the identification does: the labels must be among the fixed or the variable modifications (variable where a
+// cross-link can occupy the labelled amine, e.g. on lysine).
 
 /** The methods as people name them (OpenNuXL's names: IsobaricQuantitationMethod::methodTypeName). */
 export const ISOBARIC_LABELS: Readonly<Record<string, string>> = {
@@ -27,15 +29,28 @@ const LABEL_MODIFICATION: Readonly<Record<string, string>> = {
 }
 
 /**
- * The fixed modifications of the label of `type` ('TMT6plex (K)', 'TMT6plex (N-term)'); [] for none and for the
- * methods whose reagents differ in mass (TMTpro 32- and 35-plex with their deuterated tags), which the user sets.
+ * The modifications of the label of `type` ('TMT6plex (K)', 'TMT6plex (N-term)'); [] for none and for the methods
+ * whose reagents differ in mass (TMTpro 32- and 35-plex with their deuterated tags), which the user sets.
  */
 export function labelModifications(type: string): string[] {
   const label = LABEL_MODIFICATION[type]
   return label ? [`${label} (K)`, `${label} (N-term)`] : []
 }
 
-/** The fixed modifications of the label of `type` that `fixed` lacks. */
-export function missingLabelModifications(type: string, fixed: readonly string[]): string[] {
-  return labelModifications(type).filter((m) => !fixed.includes(m))
+/** How a label modification is in the search. */
+export type LabelUse = { modification: string; use: 'fixed' | 'variable' | 'missing' }
+
+/** How each modification of the label of `type` is in the search: fixed, variable (also if fixed too) or missing. */
+export function labelUses(type: string, fixed: readonly string[], variable: readonly string[]): LabelUse[] {
+  return labelModifications(type).map((modification) => ({
+    modification,
+    use: variable.includes(modification) ? 'variable' : fixed.includes(modification) ? 'fixed' : 'missing',
+  }))
+}
+
+/** The modifications of the label of `type` that are neither fixed nor variable in the search. */
+export function missingLabelModifications(type: string, fixed: readonly string[], variable: readonly string[]): string[] {
+  return labelUses(type, fixed, variable)
+    .filter((u) => u.use === 'missing')
+    .map((u) => u.modification)
 }

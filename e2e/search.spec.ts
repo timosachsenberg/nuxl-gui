@@ -266,11 +266,14 @@ describe('the example search', () => {
     await expect($('[data-testid="fasta-proteins"]')).toHaveText(EXAMPLE_PROTEINS)
     await $('#isobaric-type').click()
     await $('[role="option"]*=TMT 10-plex').click()
-    // the label is not among the fixed modifications: the card offers it
+    // the labels are neither fixed nor variable modifications: the card offers them as fixed
     const hint = $('[data-testid="isobaric-label-hint"]')
-    await expect(hint).toHaveText(expect.stringContaining('TMT6plex (K), TMT6plex (N-term)'))
-    await hint.$('button=Add them').click()
+    await expect(hint).toHaveText(expect.stringContaining('Not in the search: TMT6plex (K), TMT6plex (N-term).'))
+    await hint.$('button=Add as fixed').click()
     await expect(hint).not.toBeDisplayed()
+    await expect($('[data-testid="isobaric-label-uses"]')).toHaveText(
+      expect.stringContaining('Labels in the search: TMT6plex (K) fixed, TMT6plex (N-term) fixed.'),
+    )
     await $('button*=Start search').click()
     const id = await waitForResults()
     const log = readFileSync(join(searchesDir(), id, 'nuxl.log'), 'utf8')
