@@ -357,6 +357,22 @@ describe('the protein panel', () => {
     expect(view.psms.rows.includes(0)).toBe(true)
   })
 
+  it('lifts a file or fraction filter that hides the PSM it opens; Open in PSM table clears them', () => {
+    const view = resultsViewFor(result(1, 1))
+    view.psms.filters.file = 0 // PSM 3 is of file 0 (control 1)
+    view.openPsm(3)
+    expect(view.psms.filters.file).toBe(0)
+    view.psms.filters.file = 1
+    view.psms.filters.fraction = 1 // every file is fraction 1 (no fractions entered)
+    view.openPsm(3)
+    expect(view.psms.filters.file).toBe(-1)
+    expect(view.psms.filters.fraction).toBe(1)
+    expect(view.psms.rows.includes(3)).toBe(true)
+    view.psms.filters.file = 1
+    view.filterBy({ protein: 0 })
+    expect(view.psms.filters).toMatchObject({ file: -1, fraction: 0 })
+  })
+
   it('shows a contaminant PSM or a decoy PSM that the default filters hide', () => {
     const view = resultsViewFor(result(1, 1))
     expect(view.psms.rows.includes(7)).toBe(false)

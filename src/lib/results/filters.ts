@@ -5,7 +5,7 @@
 import { columnDef } from './columns'
 import { passesCuration, peptideMarks, peptidePassesCuration, type CurationFilter } from './curation'
 import { naturalKey, parseAccession, scanNumber } from './display'
-import { passesPeptideQ, passesQ, peptideCounts, psmPasses, qLimit, qLimits, type Level, type ResultModel } from './model'
+import { baseName, passesPeptideQ, passesQ, peptideCounts, psmPasses, qLimit, qLimits, type Level, type ResultModel } from './model'
 
 /** Which PSMs (peptides, proteins) a table shows: all, the cross-links (cross-linked proteins), the peptides without. */
 export type Kind = 'all' | 'xl' | 'peptide'
@@ -44,6 +44,10 @@ export type FilterState = {
   peptideFilter?: number
   /** PSMs: by their curation mark (`ResultModel.curation`); peptides: by the marks of their PSMs (curation.ts). */
   curation: CurationFilter
+  /** PSMs: only those of this fraction (a fraction number of `ResultModel.fractions`); 0 any. */
+  fraction: number
+  /** PSMs: only those of this file (a position in `tables.files`); -1 any. */
+  file: number
 }
 
 /**
@@ -75,6 +79,8 @@ export function defaultFilters(): FilterState {
     hideContaminants: false,
     showDecoys: false,
     curation: 'any',
+    fraction: 0,
+    file: -1,
   }
 }
 
@@ -105,6 +111,36 @@ export function crossLinkChoices(m: ResultModel): { adducts: Choice[]; nucleotid
       [...counts].map(([value, psms]) => ({ value, psms })).sort((a, b) => b.psms - a.psms || (a.value < b.value ? -1 : a.value > b.value ? 1 : 0))
     choices = { adducts: sorted(adducts), nucleotides: sorted(nucleotides) }
     choiceCache.set(m, choices)
+  }
+  return choices
+}
+
+/** A choice of the fraction or file filter: the fraction number or file position, and its target PSMs at the search's cutoffs. */
+export type SourceChoice = { value: number; label: string; psms: number }
+
+const sourceCache = new WeakMap<ResultModel, { fractions: SourceChoice[]; files: SourceChoice[] }>()
+
+/**
+ * What the PSM table's fraction and file filters offer: every fraction of the design and every searched file, in
+ * their order, with their target PSMs within the search's cutoffs (also those without any). Once per model.
+ */
+export function sourceChoices(m: ResultModel): { fractions: SourceChoice[]; files: SourceChoice[] } {
+  let choices = sourceCache.get(m)
+  if (!choices) {
+    const ps = m.tables.psms
+    const perFraction = new Uint32Array(m.fractions.length)
+    const perFile = new Uint32Array(m.tables.files.length)
+    const limits = { peptide: m.psmFdr, xl: m.xlFdr }
+    for (let i = 0; i < ps.count; i++) {
+      if (ps.decoy[i] || !psmPasses(m, i, limits)) continue
+      perFraction[m.psmFraction[i]]++
+      perFile[ps.file[i]]++
+    }
+    choices = {
+      fractions: m.fractions.map((f, x) => ({ value: f, label: `Fraction ${f}`, psms: perFraction[x] })),
+      files: m.tables.files.map((path, x) => ({ value: x, label: baseName(path), psms: perFile[x] })),
+    }
+    sourceCache.set(m, choices)
   }
   return choices
 }
@@ -211,7 +247,7 @@ function peptideMask(m: ResultModel, f: FilterState): Uint8Array {
  *   (peptides that map only to contaminants), `showDecoys`, `proteinFilter`, `kind`, `adduct`, `nucleotide`.
  * - PSMs: `text`, `hideContaminants` and `adduct` through the peptide, `maxQ` (`maxXlQ` for a cross-link; PSM
  *   q-value, limited by `psmFdr` / `xlFdr`), `showDecoys`, `proteinFilter`, `peptideFilter`, `kind`, `nucleotide`, `curation` (the
- *   marks of `ResultModel.curation`).
+ *   marks of `ResultModel.curation`), `fraction` and `file` (the PSM's file).
  *
  * A row without a q-value passes `maxQ` at the search's cutoff only (`passesQ`): the search did not apply that FDR
  * to it, and a tighter cutoff cannot be shown to pass. A protein without PSMs within the PSM FDR never passes. The
@@ -276,6 +312,8 @@ export function applyFilters(m: ResultModel, level: Level, f: FilterState): Uint
     if (f.nucleotide && nucleotide[i] !== f.nucleotide) continue
     if (only !== undefined && k !== only) continue // an index that is no peptide matches nothing
     if (f.curation !== 'any' && !passesCuration(m.curation[i], f.curation)) continue
+    if (f.fraction > 0 && m.fractions[m.psmFraction[i]] !== f.fraction) continue
+    if (f.file >= 0 && ps.file[i] !== f.file) continue
     out[kept++] = i
   }
   return out.slice(0, kept)

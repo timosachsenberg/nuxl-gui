@@ -118,7 +118,9 @@
       case 'pep':
         return { cell: (i) => formatQValue(ps.pep[i]) }
       case 'file':
-        return { cell: (i) => baseName(m.tables.files[ps.file[i]]) }
+        return { cell: (i) => baseName(m.tables.files[ps.file[i]]), cellTitle: (i) => m.tables.files[ps.file[i]] }
+      case 'fraction':
+        return { cell: (i) => String(m.fractions[m.psmFraction[i]]) }
       case 'isotopeError':
         return { cell: (i) => String(ps.isotopeError[i]) }
       case 'crossLink':

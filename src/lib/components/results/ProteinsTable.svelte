@@ -5,6 +5,7 @@
   // and no protein groups. A row opens the protein panel at the right of the table (`onOpen`), which takes
   // room: the Description is hidden while it is open.
   import { formatCount, formatScore, parseAccession, parseDescription } from '$lib/results/display'
+  import { fractionsOf, fractionsTitle } from '$lib/results/model'
   import { proteinXlSites } from '$lib/results/protein'
   import type { LevelState, ResultsView } from '$lib/results/view.svelte'
   import { tableColumns, sampleIndex, type CellDef } from './cells'
@@ -44,6 +45,12 @@
         return { cell: (p) => (m.protein.xlPsms[p] === 0 ? '–' : formatCount(m.protein.xlPsms[p])), placeholder: (p) => m.protein.xlPsms[p] === 0 }
       case 'foundIn':
         return { cell: (p) => `${m.protein.foundIn[p]} / ${nBio}`, class: 'text-muted-foreground' }
+      case 'foundInFractions':
+        return {
+          cell: (p) => `${m.protein.foundInFractions[p]} / ${m.fractions.length}`,
+          cellTitle: (p) => fractionsTitle(fractionsOf(m, m.protein.inFraction, p)),
+          class: 'text-muted-foreground',
+        }
       case 'score':
         return { cell: (p) => formatScore(pr.score[p], 0) }
       case 'length':
@@ -54,7 +61,7 @@
   }
 
   // with the panel open the table gives up its Description and narrows its count columns
-  const narrow: Record<string, number> = { coverage: 112, peptides: 84, psms: 72, xlSites: 72, xlPsms: 72, foundIn: 78 }
+  const narrow: Record<string, number> = { coverage: 112, peptides: 84, psms: 72, xlSites: 72, xlPsms: 72, foundIn: 78, foundInFractions: 84 }
   const columns = $derived.by(() => {
     const all = tableColumns(level.visible, cells)
     if (view.panel === null) return all

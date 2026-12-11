@@ -69,10 +69,21 @@ function reporterSpecs(m: ResultModel): ColumnSpec[] {
   )
 }
 
+/**
+ * The "Fractions" column of the Proteins and Peptides tables, when the samples were fractionated (the design has more
+ * than one fraction number): in how many fractions the row has a PSM, of any sample.
+ */
+function fractionSpecs(m: ResultModel, counted: string): ColumnSpec[] {
+  if (m.fractions.length < 2) return []
+  const title = `Fractions with a PSM, out of ${m.fractions.length} (the fraction numbers of the design; a fraction counts if any sample’s file of it has a PSM). ${counted} The tooltip and the CSV list them.`
+  return [col('foundInFractions', 'Fractions', 90, 'left', { csv: ['foundInFractions', 'fractionList'], optional: 'shown', title })]
+}
+
 /** The columns of a level's table. */
 export function columnSpecs(m: ResultModel, level: Level): ColumnSpec[] {
   const nSamples = new Set(m.columnSample).size
   const foundTitle = `Biological samples with a PSM, out of ${nSamples}. Each condition and replicate is one sample.`
+  const fractionated = m.fractions.length > 1
   if (level === 'proteins') {
     const atSearch = `Counted at the search's PSM FDR (${formatPercent(m.psmFdr)}, ${formatQ(m.psmFdr)})`
     const atXl = `at the search's cross-link FDR (${formatPercent(m.xlFdr)}, ${formatQ(m.xlFdr)})`
@@ -87,6 +98,7 @@ export function columnSpecs(m: ResultModel, level: Level): ColumnSpec[] {
       col('xlPsms', 'XL PSMs', 84, 'right', { optional: 'shown', title: `Cross-link PSMs ${atXl}` }),
       ...sampleSpecs(m).map((s) => ({ ...s, title: `${s.title}. ${atSearch}` })),
       col('foundIn', 'Found in', 84, 'left', { title: foundTitle }),
+      ...fractionSpecs(m, `${atSearch}.`),
       col('score', columnDef(m, 'proteins', 'score')!.header, 170, 'right', { optional: 'hidden' }),
       col('length', 'Length', 70, 'right', { optional: 'hidden', title: 'Residues' }),
     ]
@@ -101,6 +113,7 @@ export function columnSpecs(m: ResultModel, level: Level): ColumnSpec[] {
       col('psms', 'PSMs', 84, 'right', { title: 'PSMs that pass the Best PSM q-value filter' }),
       ...sampleSpecs(m),
       col('foundIn', 'Found in', 84, 'left', { title: foundTitle }),
+      ...fractionSpecs(m, 'Counts the PSMs that pass the Best PSM q-value filter.'),
       col('bestQ', 'Best PSM q-value', 148, 'right'),
       col('curation', 'Curation', 96, 'left', {
         sortKey: 'acceptedPsms',
@@ -119,6 +132,9 @@ export function columnSpecs(m: ResultModel, level: Level): ColumnSpec[] {
     col('proteins', 'Proteins', 150, 'left'),
     ...positionSpecs('OpenNuXL’s best localization; “–” when it is not localized, the possible residues in the tooltip'),
     col('sample', 'Sample', 96, 'left'),
+    ...(fractionated
+      ? [col('fraction', 'Fraction', 76, 'right', { optional: 'shown', title: 'The fraction of the PSM’s file (the experimental design’s Fraction)' })]
+      : []),
     col('scan', 'Spectrum', 90, 'left', { sortKey: 'nativeId', csv: ['nativeId'], title: spectrumTitle }),
     col('charge', 'z', 44, 'right', { title: 'Charge' }),
     col('mz', 'm/z', 94, 'right'),
@@ -134,7 +150,7 @@ export function columnSpecs(m: ResultModel, level: Level): ColumnSpec[] {
     col('note', 'Note', 180, 'left', { sortKey: 'curationNote', csv: ['curationNote'], optional: 'hidden', title: 'Your note on the PSM (the PSM view)' }),
     col('pep', 'PEP', 70, 'right', { optional: 'hidden', title: 'Posterior error probability (Percolator)' }),
     col('fdrGroup', 'FDR group', 96, 'left', { optional: 'hidden', title: 'The target-decoy group of the PSM’s q-value: peptides, cross-links (short cross-links can be their own)' }),
-    col('file', 'File', 160, 'left', { optional: 'hidden' }),
+    col('file', 'File', 160, 'left', { optional: fractionated ? 'shown' : 'hidden', title: 'The searched file of the PSM' }),
     col('isotopeError', 'Isotope error', 110, 'right', { optional: 'hidden' }),
   ]
 }

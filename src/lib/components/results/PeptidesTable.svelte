@@ -7,6 +7,7 @@
   import { adductLabel, peptideView } from '$lib/format/peptide'
   import { peptideMarks } from '$lib/results/curation'
   import { formatCount, formatQValue } from '$lib/results/display'
+  import { fractionsOf, fractionsTitle } from '$lib/results/model'
   import { peptideSite } from '$lib/results/positions'
   import type { LevelState, ResultsView } from '$lib/results/view.svelte'
   import { adductTitle, tableColumns, sampleIndex, type CellDef } from './cells'
@@ -81,6 +82,12 @@
         return { cell: (k) => formatCount(counts.psms[k]) }
       case 'foundIn':
         return { cell: (k) => `${counts.foundIn[k]} / ${nBio}`, class: 'text-muted-foreground' }
+      case 'foundInFractions':
+        return {
+          cell: (k) => `${counts.foundInFractions[k]} / ${m.fractions.length}`,
+          cellTitle: (k) => fractionsTitle(fractionsOf(m, counts.inFraction, k)),
+          class: 'text-muted-foreground',
+        }
       case 'bestQ':
         return { cell: (k) => formatQValue(m.peptide.bestQ[k]) }
       case 'length':

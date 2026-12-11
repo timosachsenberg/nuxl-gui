@@ -233,6 +233,11 @@ The reading of the spectra is the reader's load, whichever it is: `loading mzML`
   and the purity in `xl.reporterPurity`. The PSM table has one column per channel (`reporter:<channel>`, grouped under
   "Reporter ions", hidden together from the Columns menu) and the purity (hidden at first); the CSV export writes
   them. Peptides and proteins have no reporter intensities (no normalization or summarization);
+- fractions (`model.ts`): the per-sample columns sum a sample's fractions, and "Found in" counts biological samples.
+  With more than one fraction number in the design (`ResultModel.fractions`), each PSM has its file's fraction
+  (`psmFraction`), the PSM table shows Fraction and File and filters by either (`FilterState.fraction`, `file`), and
+  the Proteins and Peptides tables count the fractions with a PSM, of any sample (`foundInFractions`; the Peptides
+  table at its own cutoff, as its other counts). The CSV writes the count and the fractions ("1;2;5");
 - a peptide PSM is within the peptide FDR t as OpenNuXL would report it at `report:peptideFDR` t: PSM q-value ≤ t and
   `peptide q-value` < t (NuXLFDR filters on both); a cross-link PSM by its q-value ≤ the cross-link FDR and, at a
   cross-link peptide FDR u < 1, its `peptide q-value` < u (as NuXLFDR at `report:xl_peptidelevel_FDR` u; OpenNuXL
