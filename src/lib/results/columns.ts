@@ -11,6 +11,7 @@ import { parseAccession, parseDescription } from './display'
 import { baseName, fractionsOf, psmFractionNumber, type Level, type PeptideCounts, type ResultModel } from './model'
 import { firstOccurrence, occurrences, peptideSite, positionText, proteinSites, psmSite, rangeSortKey, siteSortKey, siteText } from './positions'
 import { proteinXlSites } from './protein'
+import { lfqColumn, lfqColumnOf, lfqId, lfqOf } from './lfq'
 import { quantOf } from './quant'
 import { reporterChannelOf, reporterId, reportersColumn } from './reporters'
 
@@ -163,6 +164,8 @@ const psms: Record<string, ColumnDef> = {
   fdrGroup: str('FDR group', (m, i) => m.tables.psms.xl.fdrGroup[i]),
   // isobaric quantification: the precursor purity of the spectrum (the reporter channels are "reporter:<channel>")
   reporterPurity: num('Reporter purity', (m, i) => m.tables.psms.xl.reporterPurity[i]),
+  // label-free quantification: the MS1 intensity of the precursor's feature (NaN: not quantified)
+  lfqIntensity: num('MS1 intensity', (m, i) => m.tables.psms.xl.lfqIntensity[i]),
   // where its peptide is in the proteins, and the cross-linked residue there (localized cross-links only)
   ...positionColumns((m, i) => m.tables.psms.peptide[i], psmSite),
   // the user's mark (curation.ts): sorts accepted, rejected, then the PSMs without a mark; prints its name
@@ -201,7 +204,7 @@ export function columnDef(m: ResultModel, level: Level, id: string): ColumnDef |
     return num(`Reporter ${channel}`, (m, i) => m.tables.psms.xl.reporterIntensity[i * n + c])
   }
   if (level !== 'psms') {
-    const quant = quantColumnDef(m, level, id)
+    const quant = quantColumnDef(m, level, id) ?? lfqColumnDef(m, level, id)
     if (quant) return quant
   }
   const match = level !== 'psms' ? /^sample:(\d+)$/.exec(id) : null
@@ -238,6 +241,20 @@ function quantColumnDef(m: ResultModel, level: 'peptides' | 'proteins', id: stri
 }
 
 /**
+ * The roll-up of a label-free quantification on the Peptides and Proteins levels (lfq.ts): "lfq:<s>" the normalized
+ * MS1 intensity of sample column s, "lfqIons" the quantified precursor ions. Undefined for another id, or without one.
+ */
+function lfqColumnDef(m: ResultModel, level: 'peptides' | 'proteins', id: string): ColumnDef | undefined {
+  if (!lfqOf(m)) return undefined
+  const rollup = (m: ResultModel) => (level === 'peptides' ? lfqOf(m)!.peptide : lfqOf(m)!.protein)
+  if (id === 'lfqIons') return num('Quantified precursor ions', (m, k) => rollup(m).ions[k])
+  const s = lfqColumnOf(id)
+  if (s < 0 || s >= m.samples.length) return undefined
+  const nS = m.samples.length
+  return num(`${m.samples[s].label} MS1 intensity`, (m, k) => rollup(m).intensity[k * nS + s])
+}
+
+/**
  * The ids of `columns` with "samples" replaced by "sample:0" ... "sample:<n - 1>", and "reporters" by the reporter
  * channels of the PSMs ("reporter:126", ...), on the Peptides and Proteins levels by the roll-up's relative values and
  * intensities. Unknown ids throw.
@@ -248,6 +265,7 @@ export function expandColumns(m: ResultModel, level: Level, columns: string[]): 
     if (id === 'samples' && level !== 'psms') for (let s = 0; s < m.samples.length; s++) ids.push(`sample:${s}`)
     else if (id === reportersColumn && level === 'psms') for (const c of m.tables.psms.xl.reporterChannels) ids.push(reporterId(c))
     else if (id === reportersColumn) for (const c of quantOf(m)?.columns ?? []) ids.push(reporterId(c.key), `reporterSum:${c.key}`)
+    else if (id === lfqColumn && level !== 'psms') for (let s = 0; lfqOf(m) && s < m.samples.length; s++) ids.push(lfqId(s))
     else if (columnDef(m, level, id)) ids.push(id)
     else throw new Error(`Unknown column "${id}" of the ${level} table`)
   }

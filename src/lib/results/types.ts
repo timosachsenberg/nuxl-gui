@@ -101,4 +101,14 @@ export type CrossLinkColumns = {
   reporterIntensity: Float64Array
   /** The precursor purity of the spectrum (isobaric_purity, 0 to 1); NaN: unknown or not quantified */
   reporterPurity: Float64Array
+  /**
+   * Label-free quantification (OpenNuXL's lfq:enabled): whether the search quantified the precursors in the MS1 spectra
+   * (some PSM has 'lfq_intensity'; lfq.ts)
+   */
+  lfq: boolean
+  /**
+   * The MS1 intensity of the PSM's precursor (lfq_intensity): the area of the feature of its precursor ion in its run,
+   * the same for the PSMs of one precursor ion mapped to it, not normalized. NaN: not mapped to a feature
+   */
+  lfqIntensity: Float64Array
 }

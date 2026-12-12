@@ -73,6 +73,12 @@ export const helpSections: HelpSection[] = [
           'The PSM table shows one column per channel, also in its CSV export, as measured. Under Channels you can give each channel its condition, replicate and whether it is a reference (e.g. a pool); you can also do that after the search, in the results\' Samples tab. The reporter ions are read whatever the modifications are, but the PSMs need the labels as fixed or variable modifications: the card shows how they are in the search and adds missing ones as fixed. Usually both are fixed (e.g. TMT6plex on K and the N-terminus); where a cross-link can occupy the lysine amine, the label on K is variable, and each labelled K counts against the variable modifications per peptide. ' +
           'Example, RNA-NM with TMT 6/10/11-plex: protocol RNA-NM; fixed TMT6plex (N-term) (and Carbamidomethyl (C) if the cysteines are alkylated); variable TMT6plex (K) and Oxidation (M); Variable modifications per peptide 3.',
       },
+      {
+        term: 'Quantification: label-free',
+        text:
+          'For samples measured in separate runs: Label-free has OpenNuXL quantify the precursor of each PSM in the MS1 spectra of its file (FeatureFinderIdentification): one feature per precursor ion (the peptide with its modifications and adduct, and its charge) around the retention times of its PSMs. Adducts of the same formula are one precursor. ' +
+          'Each PSM of the feature gets its intensity, which the results sum per sample. The feature finding settings (m/z window, peak width, mapping tolerance, isotopes) are in All parameters. Not for Bruker timsTOF data (.d); identifications are not transferred between runs.',
+      },
     ],
   },
   {
@@ -94,6 +100,14 @@ export const helpSections: HelpSection[] = [
           'A peptide sums the normalized intensities of its PSMs per channel (a cross-link peptide with each adduct is a row of its own), a protein those of its peptides (cross-links not included, each peptide counted once), a cross-linked site in the protein panel those of the PSMs localized to it. ' +
           'The tables show each sum relative to the reference channels (their mean), or to the mean of all channels without a reference; the sums are in the tooltip and in the CSV export. With several plexes (e.g. several samples of the design, each with its own channels) every plex has its own columns. The PSM view shows the PSM\'s relative intensities as bars, coloured by condition.',
       },
+      {
+        term: 'MS1 intensity: roll-up',
+        text:
+          'With label-free quantification, the PSM table has each PSM\'s MS1 intensity (its precursor\'s feature) and Peptides and Proteins one MS1 intensity column per sample. Counted are the target PSMs within the FDRs with an intensity; a precursor ion (peptide, charge and file) counts once. ' +
+          'A peptide sums its precursor ions (its charges), a sample its fractions; the technical replicates of a sample are averaged unless shown separately. ' +
+          'Each sample is then normalized: its median log2 intensity over the peptides without cross-link of non-contaminant proteins is brought to the mean of the samples\' medians (the Samples tab lists the factors). ' +
+          'A protein sums its peptides without cross-link (each once), a cross-linked site in the protein panel the precursor ions of the PSMs localized to it. “–” is no quantified precursor ion in that sample (a missing value, not zero). The CSV export has the columns as “<sample> MS1 intensity”.',
+      },
       { term: 'QC', text: 'Score distributions of peptide and cross-link PSMs, the precursor mass errors and the PSMs per file.' },
       { term: 'Curation', text: 'Mark PSMs as accepted or rejected in the PSM view, with an optional note. The PSM table shows the mark in its Curation column (the note in its Note column, under Columns) and filters by it (Curated, Accepted, Rejected, Not curated); Mark shown accepts, rejects or unmarks every PSM the table shows (e.g. all PSMs of a cross-link after Open in PSM table), with Undo. The Peptides table counts the accepted (✓) and rejected (✗) PSMs of each peptide and filters by them (e.g. With an accepted PSM), and the protein panel\'s cross-linked sites count them too. The marks and notes are saved with the search and go with its project file.' },
       { term: 'Export menu', text: 'The current table as CSV or TSV, the curated PSMs as TSV (every marked or noted PSM, whatever the filters, with its mark and note), the design (design.tsv), the open spectrum as SVG, the whole search as a project file (.nuxl), each file\'s idXML (every PSM before the FDR filter) and the search\'s folder. Spectral library (DIA-NN TSV) makes a library of the target peptides and localized cross-links with their b and y ions, at FDRs you choose, for DIA-NN, with DIA-NN\'s declarations of the adducts.' },
@@ -106,6 +120,7 @@ export const helpSections: HelpSection[] = [
       { term: 'Coverage', text: 'The strip and the sequence map show which residues peptides with PSMs cover, the modified residues and, in violet, the cross-linked residues.' },
       { term: 'Cross-linked sites', text: 'Under the map: each cross-linked residue with its adducts and their PSMs, and how many of them you accepted (✓) and rejected (✗).' },
       { term: 'Reporter ions', text: 'With isobaric labels, under the cross-linked sites: the protein\'s and each site\'s intensities per channel, relative to the reference (see Reporter ions: roll-up).' },
+      { term: 'MS1 intensity', text: 'With label-free quantification, under the cross-linked sites: the protein\'s and each site\'s MS1 intensity per sample (see MS1 intensity: roll-up). A site that changes unlike the protein changes its binding beyond the protein\'s amount.' },
       { term: 'On a 3D structure', text: 'ChimeraX script and PyMOL script save the sites as a script for these viewers. For a UniProt accession the script opens the AlphaFold DB model (the viewer downloads it from EBI, not this app); for any other protein, open a structure first, then run the script.' },
       { term: 'Peptides, PSMs', text: 'The protein\'s peptides (each opens to its PSMs) and its PSMs; Open in PSM table filters the PSMs tab by the protein.' },
     ],

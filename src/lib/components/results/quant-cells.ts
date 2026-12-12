@@ -1,14 +1,19 @@
 // The cells of the roll-up of an isobaric quantification (results/quant.ts) in the Peptides and Proteins tables: per
-// channel and plex the relative value ("reporter:<key>"), and the quantified PSMs ("quantPsms").
+// channel and plex the relative value ("reporter:<key>"), and the quantified PSMs ("quantPsms"); and those of a
+// label-free quantification (results/lfq.ts): per sample column the MS1 intensity ("lfq:<s>"), and the quantified
+// precursor ions ("lfqIons").
 
 import { formatCount, formatIntensity, formatRelative } from '$lib/results/display'
 import type { ResultModel } from '$lib/results/model'
+import { lfqColumnOf, lfqOf } from '$lib/results/lfq'
 import { quantOf } from '$lib/results/quant'
 import { reporterChannelOf } from '$lib/results/reporters'
 import type { CellDef } from './cells'
 
 /** The cells of column `id` of the roll-up on `level`, or null for another column. */
 export function quantCells(m: ResultModel, level: 'peptides' | 'proteins', id: string): CellDef | null {
+  const lfq = lfqCells(m, level, id)
+  if (lfq) return lfq
   const q = quantOf(m)
   if (!q) return null
   const r = level === 'peptides' ? q.peptide : q.protein
@@ -27,5 +32,26 @@ export function quantCells(m: ResultModel, level: 'peptides' | 'proteins', id: s
       if (sum !== sum) return `${column.label} (${q.channels[column.channel].channel}): no quantified PSM in this plex`
       return `${column.label} (${q.channels[column.channel].channel}): ${formatIntensity(sum)}, the summed ${q.normalized ? 'normalized ' : ''}intensity`
     },
+  }
+}
+
+/** The cells of column `id` of the label-free roll-up on `level`, or null for another column. */
+function lfqCells(m: ResultModel, level: 'peptides' | 'proteins', id: string): CellDef | null {
+  const q = lfqOf(m)
+  if (!q) return null
+  const r = level === 'peptides' ? q.peptide : q.protein
+  if (id === 'lfqIons') return { cell: (k) => (r.ions[k] === 0 ? '–' : formatCount(r.ions[k])), placeholder: (k) => r.ions[k] === 0 }
+  const s = lfqColumnOf(id)
+  if (s < 0 || s >= m.samples.length) return null
+  const nS = m.samples.length
+  const value = (k: number) => r.intensity[k * nS + s]
+  const factor = q.factors[s]
+  return {
+    cell: (k) => formatIntensity(value(k)),
+    placeholder: (k) => value(k) !== value(k),
+    cellTitle: (k) =>
+      value(k) !== value(k)
+        ? `${m.samples[s].label}: no quantified precursor ion`
+        : `${m.samples[s].label}: ${formatIntensity(value(k))}${factor !== 1 ? ` (normalized: × ${factor.toFixed(2)})` : ''}`,
   }
 }

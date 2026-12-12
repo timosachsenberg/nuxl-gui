@@ -20,8 +20,8 @@ OpenNuXL's options and outputs are those of OpenMS `develop` (pinned in `native/
 | Outputs | QPX Parquet | idXML (all hits, and FDR-filtered cross-links and peptides) and TSV reports |
 | Rescoring | Percolator + PeptDeep | Percolator (built into OpenMS, in OpenNuXL's process: `-percolator_backend builtin`, OpenMS#10843); OpenNuXL skips it below 1000 PSMs |
 | Decoys | ProSE's | always OpenNuXL's own (prefix `DECOY_`): its FDR, filtered outputs and Percolator exist only with them, so a database's own decoys are left out of `database.fasta` (with a note) |
-| Settings | enzyme, tolerances, modifications, FDR, ... | the same plus the **NuXL preset** (cross-linking protocol: RNA-UV (U), DNA-UV, RNA-DEB, ...), the longest nucleotide adduct (`NuXL:length`), scoring (`fast`/`slow`), cross-link FDR, isobaric labels (TMT, iTRAQ: `isobaric:type`) |
-| Results | proteins, peptides, PSMs, QC, open-search panels | the same levels, each PSM marked **cross-link or peptide**, with its **adduct**, its **cross-linked residue** (localization) and NuXL's own fragment annotation, and with isobaric labels the reporter ion intensity of each channel, rolled up to peptides, proteins and cross-linked sites; Proteins show the cross-linked sites |
+| Settings | enzyme, tolerances, modifications, FDR, ... | the same plus the **NuXL preset** (cross-linking protocol: RNA-UV (U), DNA-UV, RNA-DEB, ...), the longest nucleotide adduct (`NuXL:length`), scoring (`fast`/`slow`), cross-link FDR, isobaric labels (TMT, iTRAQ: `isobaric:type`), label-free quantification (`lfq:enabled`) |
+| Results | proteins, peptides, PSMs, QC, open-search panels | the same levels, each PSM marked **cross-link or peptide**, with its **adduct**, its **cross-linked residue** (localization) and NuXL's own fragment annotation, and with isobaric labels the reporter ion intensity of each channel, rolled up to peptides, proteins and cross-linked sites, and label-free the MS1 intensity of each PSM, per sample for peptides, proteins and cross-linked sites; Proteins show the cross-linked sites |
 | PSM view | observed vs PeptDeep prediction | observed peaks (the QPX mz view of each run, which OpenNuXL writes with `-out_qpx`, as ProSE its own; any kind of input) with NuXL's annotation (shifted ions, marker ions); mirror against the theoretical b/y ions |
 
 The inputs in New search (`src/lib/search/files.ts`, `form.svelte.ts`): "Add files" opens a file dialog for mzML
@@ -255,6 +255,21 @@ The reading of the spectra is the reader's load, whichever it is: `loading mzML`
   value and the sum (`reporterSum:<key>`, "EGF 1 (127) intensity"). The PSM view shows the PSM's relative intensities
   as bars coloured by condition (`ReporterBars.svelte`, the categorical colours `--series-1..8` of `app.css`), the
   protein panel the protein's and its sites' (`ProteinQuant.svelte`);
+- label-free quantification (`lfq:enabled`, a switch of the Quantification card; `lfq:mz_window`, `lfq:peak_width`,
+  `lfq:mapping_tolerance` and `lfq:n_isotopes` in All parameters): OpenNuXL runs FeatureFinderIdentification on the
+  MS1 spectra of each input, one feature per precursor ion (the sequence with its modifications and the adduct as a
+  formula modification, and the charge; adducts of one formula are one precursor), and gives each hit mapped to a
+  feature its intensity (`lfq_intensity`; not normalized; skipped with a warning for Bruker `.d`). The reader keeps it
+  in `xl.lfqIntensity` (NaN: none) and `xl.lfq` (some hit has it); the PSM table has it as "MS1 intensity"
+  (`lfqIntensity`) and the PSM view's features list it. The roll-up (`results/lfq.ts`, once per model): counted are
+  the target PSMs within the cutoffs with an intensity; a precursor ion (Peptides row, charge, file) counts once (its
+  largest value). Per `ResultModel.samples` column the ions are summed per measurement (its fractions) and the
+  measurements merged into the column (technical replicates) averaged; then each column is scaled so that its median
+  log2 intensity of the peptides without cross-link and contaminant meets the mean of the columns' medians. A protein
+  sums its peptides without cross-link (each once), a cross-linked site the ions of its PSMs (`lfqRollupOf`). Peptides
+  and Proteins have a column per sample (`lfq:<s>`, grouped "MS1 intensity · <condition>", hidden together from the
+  Columns menu; CSV "<sample> MS1 intensity") and the quantified ions (`lfqIons`); the protein panel the protein's and
+  its sites' (`ProteinLfq.svelte`), the Samples tab the quantified PSMs and the factors;
 - fractions (`model.ts`): the per-sample columns sum a sample's fractions, and "Found in" counts biological samples.
   `ResultModel.fractions` are the fraction numbers entered in the design: a file without one is grouped as fraction 1
   by the design (`ResolvedRow.assumed.fraction`), but has no Fraction in the results (`psmFraction` `NO_FRACTION`,
@@ -388,7 +403,8 @@ TargetedFileConverter cannot read the bracket names (AASequence takes a bracket 
 
 ## 6. Left out (for now)
 
-PeptDeep; open search; for isobaric labels: statistics (fold changes, tests), heatmaps, a channel design per plex
+PeptDeep; open search; for label-free quantification: match between runs, other normalizations and imputation, and
+Bruker timsTOF input; for isobaric labels: statistics (fold changes, tests), heatmaps, a channel design per plex
 (one holds for all) and reading it from a multiplexed SDRF (which stays one row per file); Percolator trained once over all files (the FDR over all files, §5, pools the runs' own PEPs);
 OpenNuXL's `optimize`, `RTpredict` and `pcrecalibration` filters;
 custom presets files. Inputs: `.mzML.gz` and zipped `.d` folders (`.d.zip`: unpack them first), `.d` folders without

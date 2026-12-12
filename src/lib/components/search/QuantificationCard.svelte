@@ -7,7 +7,9 @@
   // variable where a cross-link can occupy the lysine). The reporter m/z tolerance and the intensity threshold are in
   // the "All parameters" dialog (advanced). With a method, the channel table says which sample each channel holds
   // (ChannelTable; kept with the search, changeable in the results' Samples tab), for the roll-up to peptides,
-  // proteins and cross-linked sites.
+  // proteins and cross-linked sites. Label-free (`lfq:enabled`): OpenNuXL quantifies the precursor of each PSM in the
+  // MS1 spectra (FeatureFinderIdentification), which the results roll up per sample; its settings are in "All
+  // parameters" (advanced).
   import { Button } from '$lib/components/ui/button'
   import * as Card from '$lib/components/ui/card'
   import { Label } from '$lib/components/ui/label'
@@ -20,6 +22,7 @@
 
   const TYPE = 'isobaric:type'
   const CORRECTION = 'isobaric:isotope_correction'
+  const LFQ = 'lfq:enabled'
 
   const type = $derived(String(form.value(TYPE)))
   const options = $derived((form.entry(TYPE)?.validStrings ?? [type]).map((v) => ({ value: v, label: choiceLabel(TYPE, v) })))
@@ -30,6 +33,7 @@
   const present = $derived(uses.filter((u) => u.use !== 'missing'))
   const missing = $derived(uses.filter((u) => u.use === 'missing').map((u) => u.modification))
   const channels = $derived(isobaricChannels(type))
+  const lfq = $derived(String(form.value(LFQ)) === 'true')
 
   function addLabels() {
     form.setParam('modifications:fixed', [...fixed, ...missing])
@@ -66,6 +70,19 @@
             <Label for="isotope-correction" class="text-[13px] font-semibold">Isotope correction</Label>
             <p id="isotope-correction-hint" class="mt-0.5 text-xs text-muted-foreground">
               Corrects the intensities for the isotopic impurities of the labels (the method's default correction matrix).
+            </p>
+          </div>
+        </div>
+      {/if}
+      {#if form.entry(LFQ)}
+        <div class="flex items-start gap-3 md:col-span-2">
+          <Switch id="lfq-enabled" class="mt-0.5" checked={lfq} onCheckedChange={(on) => form.setParam(LFQ, on ? 'true' : 'false')} aria-describedby="lfq-hint" />
+          <div class="min-w-0">
+            <Label for="lfq-enabled" class="text-[13px] font-semibold">Label-free (MS1 intensity)</Label>
+            <p id="lfq-hint" class="mt-0.5 text-xs text-muted-foreground">
+              Quantifies the precursor of each PSM in the MS1 spectra (FeatureFinderIdentification): its intensity in the PSM table,
+              summed per sample for peptides, proteins and cross-linked sites. Use it when the samples are measured in separate runs.
+              Not for Bruker timsTOF data (.d).
             </p>
           </div>
         </div>

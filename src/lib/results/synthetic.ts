@@ -64,6 +64,8 @@ export type PsmSpec = {
   reporters?: number[]
   /** Isobaric quantification: the precursor purity; default NaN (unknown) */
   purity?: number
+  /** Label-free quantification: the MS1 intensity of the precursor; default NaN (none) */
+  lfq?: number
 }
 
 export type TablesSpec = {
@@ -73,6 +75,8 @@ export type TablesSpec = {
   psms: PsmSpec[]
   /** Isobaric quantification: the reporter channels; default none */
   reporterChannels?: string[]
+  /** Label-free quantification: whether the search had it; default: if some PSM has an `lfq` intensity */
+  lfq?: boolean
 }
 
 /** Result tables of a hand-written spec, in the layout of the engine (PSMs in the order given). */
@@ -137,6 +141,8 @@ export function makeTables(spec: TablesSpec): ResultTables {
       psm.xl.reporterPurity[i] = p.purity ?? NaN
     })
   }
+  psm.xl.lfq = spec.lfq ?? psms.some((p) => p.lfq !== undefined)
+  psms.forEach((p, i) => (psm.xl.lfqIntensity[i] = p.lfq ?? NaN))
 
   return {
     files: spec.files,
@@ -432,6 +438,8 @@ export function noCrossLinks(count: number): CrossLinkColumns {
     reporterChannels: [],
     reporterIntensity: new Float64Array(0),
     reporterPurity: new Float64Array(count).fill(NaN),
+    lfq: false,
+    lfqIntensity: new Float64Array(count).fill(NaN),
   }
 }
 
