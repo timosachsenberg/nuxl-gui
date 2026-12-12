@@ -487,14 +487,15 @@ if [ "$PLATFORM" = windows ]; then
 fi
 
 # Native .raw and .d reading is compiled in: OpenNuXL's -in takes 'raw' and 'd' (WITH_OPENTIMS), and it writes the
-# QPX mz view the app's PSM view reads (-out_qpx). The in-process Thermo reader (WITH_THERMO_RAW) is checked above:
+# QPX mz view the app's PSM view reads (-out_qpx) and quantifies isobaric labels (-isobaric:type, the search form's
+# Quantification). The in-process Thermo reader (WITH_THERMO_RAW) is checked above:
 # the build's cache and the bridge library in the closure (without it OpenNuXL reads .raw through
 # ThermoRawFileParser, which the app does not bundle). Read from the tool's parameter file (-write_ini), not from the
 # help, whose wording and wrapping may change.
 inis=$(mktemp -d)
 run_empty "$OUT/bin/OpenNuXL$SUFFIX" -write_ini "$(native "$inis/OpenNuXL.ini")" >/dev/null 2>&1 \
   || die "the bundled OpenNuXL could not write its parameters (-write_ini)"
-"$PY" -I - "$(native "$inis/OpenNuXL.ini")" <<'PY' || { rm -rf "$inis"; die "the bundled OpenNuXL does not read .raw and .d natively, or has no -out_qpx"; }
+"$PY" -I - "$(native "$inis/OpenNuXL.ini")" <<'PY' || { rm -rf "$inis"; die "the bundled OpenNuXL does not read .raw and .d natively, or has no -out_qpx or isobaric quantification"; }
 import sys
 import xml.etree.ElementTree as ET
 def instance(path):
@@ -517,9 +518,11 @@ if not {"raw", "d"} <= formats:
     failed.append(f"OpenNuXL -in takes {sorted(formats)}: no 'raw' and 'd' (Bruker .d: WITH_OPENTIMS)")
 if nuxl.find("ITEM[@name='out_qpx']") is None:
     failed.append("OpenNuXL has no -out_qpx (the QPX mz view of the PSM view: OpenMS#10829)")
+if nuxl.find("NODE[@name='isobaric']/ITEM[@name='type']") is None:
+    failed.append("OpenNuXL has no -isobaric:type (the isobaric quantification of the search form: OpenMS#11132)")
 if failed:
     sys.exit("\n".join(failed))
-print("  OpenNuXL reads .raw and .d natively and writes the mz view (-out_qpx)")
+print("  OpenNuXL reads .raw and .d natively, writes the mz view (-out_qpx) and quantifies isobaric labels (-isobaric:type)")
 PY
 rm -rf "$inis"
 

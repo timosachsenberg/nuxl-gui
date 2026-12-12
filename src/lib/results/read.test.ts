@@ -275,6 +275,31 @@ describe('readSearch: Percolator, the precursor error, the FDR group', () => {
     expect(r.nuxl.percolatorScores).toBe(true)
   })
 
+  test('isobaric quantification: the reporter channels in the order of the labels, NaN where a PSM has none', async () => {
+    // the cross-links' PSMs quantified (the channels written out of order), the peptides' not; the second without purity
+    const reporters = (xls: string) =>
+      withParams(xls, (n) =>
+        [
+          `\t\t\t\t<UserParam type="float" name="isobaric_intensity_127C" value="${3 + n}"/>\n`,
+          `\t\t\t\t<UserParam type="float" name="isobaric_intensity_126" value="${1 + n}"/>\n`,
+          `\t\t\t\t<UserParam type="float" name="isobaric_intensity_127N" value="${2 + n}"/>\n`,
+          n === 1 ? '' : `\t\t\t\t<UserParam type="float" name="isobaric_purity" value="0.8"/>\n`,
+        ].join(''),
+      )
+    const r = await percolated(reporters)
+    const { xl } = r.tables.psms
+    expect(xl.reporterChannels).toEqual(['126', '127N', '127C'])
+    expect(xl.reporterIntensity.length).toBe(r.tables.psms.count * 3)
+    // the cross-links are rows 5 ..
+    expect(Array.from(xl.reporterIntensity.subarray(15, 21))).toEqual([1, 2, 3, 2, 3, 4])
+    expect([xl.reporterPurity[5], xl.reporterPurity[6]]).toEqual([0.8, NaN])
+    // the peptides: not quantified
+    expect(Array.from(xl.reporterIntensity.subarray(0, 3))).toEqual([NaN, NaN, NaN])
+    expect(xl.reporterPurity[0]).toBeNaN()
+    // a search without quantification has no channels
+    expect((await readExample()).tables.psms.xl.reporterChannels).toEqual([])
+  })
+
   test("Percolator's scores for only some PSMs: NuXL's score for all of them, one scale", async () => {
     const plain = await readExample()
     // the cross-links' file rescored, the peptides' not

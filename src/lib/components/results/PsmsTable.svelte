@@ -11,8 +11,9 @@
   import { siteName } from '$lib/results/columns'
   import { ACCEPTED, MARK_NAMES, REJECTED } from '$lib/results/curation'
   import { psmSite } from '$lib/results/positions'
+  import { reporterChannelOf } from '$lib/results/reporters'
   import { baseName } from '$lib/results/model'
-  import { formatQCompact, formatQValue, formatScore, spectrumLabel } from '$lib/results/display'
+  import { formatIntensity, formatQCompact, formatQValue, formatScore, spectrumLabel } from '$lib/results/display'
   import type { LevelState, ResultsView } from '$lib/results/view.svelte'
   import { adductTitle, fdrGroupLabel, fixed, signed, siteScoreText, tableColumns, type CellDef } from './cells'
   import DataTable from './DataTable.svelte'
@@ -143,8 +144,18 @@
         return { cell: (i) => siteScoreText(xl.siteScore[i]), placeholder: (i) => xl.siteScore[i] !== xl.siteScore[i] }
       case 'fdrGroup':
         return { cell: (i) => fdrGroupLabel(xl.fdrGroup[i]), cellTitle: (i) => xl.fdrGroup[i] }
-      default:
+      case 'reporterPurity':
+        return { cell: (i) => fixed(xl.reporterPurity[i], 2), placeholder: (i) => xl.reporterPurity[i] !== xl.reporterPurity[i] }
+      default: {
+        // the reporter ion intensity of a channel ("reporter:<channel>")
+        const c = xl.reporterChannels.indexOf(reporterChannelOf(id) ?? '')
+        if (c >= 0) {
+          const n = xl.reporterChannels.length
+          const value = (i: number) => xl.reporterIntensity[i * n + c]
+          return { cell: (i) => formatIntensity(value(i)), placeholder: (i) => value(i) !== value(i) }
+        }
         return { cell: () => '' }
+      }
     }
   }
 

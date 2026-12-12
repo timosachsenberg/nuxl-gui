@@ -4,6 +4,7 @@
   import { buttonVariants } from '$lib/components/ui/button'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
   import { displaySettings, type ModMode } from '$lib/format/settings.svelte'
+  import { reportersColumn } from '$lib/results/reporters'
   import { samplesColumn } from '$lib/results/table-columns'
   import type { LevelState, ResultsView } from '$lib/results/view.svelte'
   import { cn } from '$lib/utils'
@@ -12,6 +13,7 @@
 
   const optional = $derived(level.specs.filter((s) => s.optional !== undefined))
   const hasSamples = $derived(level.specs.some((s) => s.id.startsWith('sample:')))
+  const hasReporters = $derived(level.specs.some((s) => s.id.startsWith('reporter:')))
 </script>
 
 <DropdownMenu.Root>
@@ -23,6 +25,11 @@
         <DropdownMenu.CheckboxItem
           checked={!level.hidden.includes(samplesColumn)}
           onCheckedChange={(on) => level.toggleColumn(samplesColumn, on)}>Counts per sample</DropdownMenu.CheckboxItem>
+      {/if}
+      {#if hasReporters}
+        <DropdownMenu.CheckboxItem
+          checked={!level.hidden.includes(reportersColumn)}
+          onCheckedChange={(on) => level.toggleColumn(reportersColumn, on)}>Reporter ion intensities</DropdownMenu.CheckboxItem>
       {/if}
       {#each optional as s (s.id)}
         <DropdownMenu.CheckboxItem checked={!level.hidden.includes(s.id)} onCheckedChange={(on) => level.toggleColumn(s.id, on)}

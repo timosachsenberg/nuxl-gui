@@ -260,6 +260,31 @@ describe('the example search', () => {
     expect(command).toContain(' -NuXL:presets ')
   })
 
+  it('isobaric labels and their fixed modifications reach OpenNuXL', async () => {
+    await freshForm()
+    await $('button=Try the example').click()
+    await expect($('[data-testid="fasta-proteins"]')).toHaveText(EXAMPLE_PROTEINS)
+    await $('#isobaric-type').click()
+    await $('[role="option"]*=TMT 10-plex').click()
+    // the labels are neither fixed nor variable modifications: the card offers them as fixed
+    const hint = $('[data-testid="isobaric-label-hint"]')
+    await expect(hint).toHaveText(expect.stringContaining('Not in the search: TMT6plex (K), TMT6plex (N-term).'))
+    await hint.$('button=Add as fixed').click()
+    await expect(hint).not.toBeDisplayed()
+    await expect($('[data-testid="isobaric-label-uses"]')).toHaveText(
+      expect.stringContaining('Labels in the search: TMT6plex (K) fixed, TMT6plex (N-term) fixed.'),
+    )
+    await $('button*=Start search').click()
+    const id = await waitForResults()
+    const log = readFileSync(join(searchesDir(), id, 'nuxl.log'), 'utf8')
+    const command = log.split('\n').find((l) => l.startsWith('$ '))!
+    expect(command).toMatch(/ -isobaric:type tmt10plex( |$)/)
+    expect(command).toContain('TMT6plex (K)')
+    expect(command).toContain('TMT6plex (N-term)')
+    // the isotope correction is on by default: not passed
+    expect(command).not.toContain('-isobaric:isotope_correction')
+  })
+
   it('History survives a restart: the search is listed, can be renamed, and opens again with its results', async () => {
     const searchId = await runExample()
     const psms = await countOf('psm-count')

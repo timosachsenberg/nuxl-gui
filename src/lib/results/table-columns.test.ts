@@ -4,6 +4,7 @@ import { resolveDesign } from '../design/model'
 import { cutoffs, sampleDesign, sampleTables } from './fixtures'
 import { buildModel } from './model'
 import { makeTables } from './synthetic'
+import { columnDef, expandColumns } from './columns'
 import { columnSpecs, csvColumns, defaultHidden, visibleSpecs } from './table-columns'
 
 const model = (opts: { rescored?: boolean; psmFdr?: number; xlFdr?: number } = {}) =>
@@ -112,5 +113,49 @@ describe('visibleSpecs and csvColumns', () => {
       'proteinEnd', 'proteinSite', 'sample', 'nativeId',
       'charge', 'mz', 'rt', 'precursorErrorPpm', 'score', 'qValue', 'curation', 'curationNote', 'pep', 'fdrGroup', 'file', 'isotopeError',
     ])
+  })
+})
+
+describe('reporter ion columns (isobaric quantification)', () => {
+  const withReporters = () => {
+    const tables = sampleTables()
+    const n = tables.psms.count
+    tables.psms.xl.reporterChannels = ['126', '127N']
+    tables.psms.xl.reporterIntensity = Float64Array.from({ length: n * 2 }, (_, k) => (k === 1 ? NaN : k * 10))
+    tables.psms.xl.reporterPurity = new Float64Array(n).fill(0.9)
+    return buildModel(tables, sampleDesign(), { showTechReplicates: false, ...cutoffs })
+  }
+
+  it('none without quantification', () => {
+    expect(ids(columnSpecs(model(), 'psms')).filter((id) => id.startsWith('reporter') || id === 'reporterPurity')).toEqual([])
+  })
+
+  it('one column per channel after the q-value, grouped; the purity optional and hidden at first', () => {
+    const m = withReporters()
+    const specs = columnSpecs(m, 'psms')
+    const list = ids(specs)
+    expect(list.slice(list.indexOf('qValue'), list.indexOf('qValue') + 4)).toEqual(['qValue', 'reporter:126', 'reporter:127N', 'reporterPurity'])
+    const reporters = specs.filter((s) => s.id.startsWith('reporter:'))
+    expect(reporters.map((s) => [s.header, s.group, s.sortKey, s.csv])).toEqual([
+      ['126', 'Reporter ions', 'reporter:126', ['reporter:126']],
+      ['127N', 'Reporter ions', 'reporter:127N', ['reporter:127N']],
+    ])
+    expect(defaultHidden(specs, m)).toContain('reporterPurity')
+    expect(defaultHidden(specs, m)).not.toContain('reporter:126')
+    // "reporters" hides all channels
+    expect(ids(visibleSpecs(specs, ['reporters'])).some((id) => id.startsWith('reporter:'))).toBe(false)
+    expect(csvColumns(visibleSpecs(specs, []))).toContain('reporter:127N')
+  })
+
+  it('the values of a channel, row-major by PSM', () => {
+    const m = withReporters()
+    const c126 = columnDef(m, 'psms', 'reporter:126')!
+    const c127 = columnDef(m, 'psms', 'reporter:127N')!
+    expect(c126.header).toBe('Reporter 126')
+    expect([c126.number!(m, 0, undefined as never), c127.number!(m, 0, undefined as never)]).toEqual([0, NaN])
+    expect([c126.number!(m, 1, undefined as never), c127.number!(m, 1, undefined as never)]).toEqual([20, 30])
+    expect(columnDef(m, 'psms', 'reporter:128')).toBeUndefined()
+    expect(columnDef(m, 'peptides', 'reporter:126')).toBeUndefined()
+    expect(expandColumns(m, 'psms', ['qValue', 'reporters'])).toEqual(['qValue', 'reporter:126', 'reporter:127N'])
   })
 })

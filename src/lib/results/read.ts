@@ -34,6 +34,7 @@ import { readSpectrum, spectrumIndex, SpectrumError, type MzmlSpectrum, type Rea
 import { chunkRange, metadataOfTail, partOfParquet, readLeaf, startZstd, type ParquetFile } from './parquet'
 import type { FileMetaData } from 'hyparquet'
 import { passesPeptideQ, withinCutoffs } from './model'
+import { REPORTER_PREFIX, REPORTER_PURITY, reporterChannels } from './reporters'
 import { isShortXL, pooledQValues, rankScores, type PooledHit, type XLGroups } from './pooled'
 import { parseOutputs, toSummary, type InputCounts, type NuxlSummary, type RunOutputs } from './summary'
 import type { CrossLinkColumns, PredictedSpectra, ProSEMultiSummary, ResultTables, StoredSpectra } from './types'
@@ -558,6 +559,9 @@ export async function readSearch(files: SearchFiles, options: ReadOptions = {}):
   const featureNames: string[] = []
   for (const part of parts) for (const s of part.id.searchParameters) for (const f of s.extraFeatures) if (!featureNames.includes(f)) featureNames.push(f)
   const nFeatures = featureNames.length
+  // the reporter channels of an isobaric quantification (isobaric_intensity_<channel>), those some run has
+  const channels = reporterChannels(parts.flatMap((part) => [...part.id.hits.params.keys()]))
+  const nChannels = channels.length
 
   const psmFile = new Uint16Array(count)
   const nativeId = new Array<string>(count)
@@ -591,6 +595,9 @@ export async function readSearch(files: SearchFiles, options: ReadOptions = {}):
     annotation: new Array<string>(count),
     nuxlScore: new Float64Array(count),
     ccs: new Float64Array(count),
+    reporterChannels: channels,
+    reporterIntensity: new Float64Array(count * nChannels).fill(NaN),
+    reporterPurity: new Float64Array(count).fill(NaN),
   }
 
   const peptideRow = new Map<string, number>()
@@ -645,6 +652,8 @@ export async function readSearch(files: SearchFiles, options: ReadOptions = {}):
     const peptideQValue = num(P.peptideQValue)
     const annotation = txt(P.annotation)
     const ccs = num(P.ccs)
+    const reporterColumns = channels.map((c) => (hits.params.has(REPORTER_PREFIX + c) ? num(REPORTER_PREFIX + c) : null))
+    const purity = num(REPORTER_PURITY)
     const featureColumns = featureNames.map((f) => (hits.params.has(f) ? num(f) : null))
     // the custom modifications of the run: OpenNuXL's precursor adducts by id, with their masses
     const definitions = new Map<string, number>()
@@ -707,6 +716,11 @@ export async function readSearch(files: SearchFiles, options: ReadOptions = {}):
       xl.annotation[i] = annotation[h]
       xl.nuxlScore[i] = nuxlScore[h]
       xl.ccs[i] = ccs[h]
+      for (let c = 0; c < nChannels; c++) {
+        const column = reporterColumns[c]
+        if (column !== null) xl.reporterIntensity[i * nChannels + c] = column[h]
+      }
+      xl.reporterPurity[i] = purity[h]
 
       // its peptide, unique by the OpenMS string and the adduct
       const openms = hits.sequence[h]
