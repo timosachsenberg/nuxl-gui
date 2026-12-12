@@ -4,11 +4,12 @@
 // and cross-linked sites per sample.
 //
 // - Counted PSMs: targets within the search's cutoffs with an intensity.
-// - Precursor ions: the PSMs of one quantified precursor ion ('lfq_precursor': the sequence with its adduct's sum
-//   formula, and charge) and file are one precursor ion, quantified once (its feature; the largest intensity of its
-//   PSMs). Adducts of the same sum formula (e.g. U-H2O and C-NH3) are one precursor ion, though rows of their own in the
-//   peptide table: a cross-linked site with both counts it once. Without 'lfq_precursor' (an older OpenNuXL): the
-//   peptide row and charge.
+// - Features: the PSMs of one feature of a run ('lfq_feature') share its intensity, counted once. Adducts of the same
+//   sum formula (e.g. U-H2O and C-NH3) are one precursor ion with one feature, though rows of their own in the peptide
+//   table: a cross-linked site with both counts it once. A precursor ion with several features in a run (e.g. in two
+//   FAIMS CV groups, isomers eluting apart) counts each. Without 'lfq_feature' (an older OpenNuXL) a peptide row's
+//   charge in a file stands for one feature (the largest intensity of its PSMs). The "precursor ions" counted below are
+//   these features.
 // - Samples: the columns of the per-sample counts (`ResultModel.samples`): a column sums its fractions; the technical
 //   replicates merged into a column are averaged (those with a value).
 // - Normalization: per column the median log2 intensity of the peptides without cross-link and contaminant is brought
@@ -23,8 +24,8 @@ import { psmPasses, type ResultModel } from './model'
 /** The UserParam of the MS1 intensity of a PSM's precursor. */
 export const LFQ_INTENSITY = 'lfq_intensity'
 
-/** The UserParam of the precursor ion the intensity was quantified for ("<sequence>/<charge>"). */
-export const LFQ_PRECURSOR = 'lfq_precursor'
+/** The UserParam of the feature of the intensity (its number in the run). */
+export const LFQ_FEATURE = 'lfq_feature'
 
 /** The pseudo-id of the Columns menu that hides all per-sample MS1 intensity columns. */
 export const lfqColumn = 'lfq'
@@ -76,29 +77,29 @@ function countedIntensity(m: ResultModel, counted: Uint8Array, i: number): numbe
 }
 
 /**
- * The precursor ion of PSM row `i`: the one OpenNuXL quantified ('lfq_precursor'), else (an older OpenNuXL) its peptide
- * row and charge.
+ * The feature of PSM row `i` in its file: OpenNuXL's ('lfq_feature'), else (an older OpenNuXL) its peptide row and
+ * charge.
  */
-function precursorIon(m: ResultModel, i: number): string {
+function featureOf(m: ResultModel, i: number): string {
   const ps = m.tables.psms
-  const quantified = ps.xl.lfqPrecursor[i]
-  return quantified ? `q${quantified}` : `p${ps.peptide[i]}/${ps.charge[i]}`
+  const feature = ps.xl.lfqFeature[i]
+  return feature >= 0 ? `f${feature}` : `p${ps.peptide[i]}/${ps.charge[i]}`
 }
 
 /**
  * The raw (not normalized) intensities of the rows of `pairs` (row, PSM row) per sample column: per row the precursor
- * ions of its PSMs (precursorIon(), file) once, summed per measurement (the fractions), averaged over the measurements
+ * ions of its PSMs (their features: featureOf(), file) once, summed per measurement (the fractions), averaged over the measurements
  * (technical replicates) of a column.
  */
 function rawRollup(m: ResultModel, counted: Uint8Array, rows: number, pairs: (add: (row: number, i: number) => void) => void): LfqRollup {
   const ps = m.tables.psms
   const nCol = m.samples.length
-  const ions = new Map<string, number>() // row, file, precursor ion -> intensity
+  const ions = new Map<string, number>() // row, file, feature -> intensity
   const ionColumn = new Map<string, number>()
   pairs((row, i) => {
     const v = countedIntensity(m, counted, i)
     if (!(v > 0)) return
-    const key = `${row}\u0000${ps.file[i]}\u0000${precursorIon(m, i)}`
+    const key = `${row}\u0000${ps.file[i]}\u0000${featureOf(m, i)}`
     const known = ions.get(key)
     if (known === undefined) ionColumn.set(key, m.psmSample[i])
     if (known === undefined || v > known) ions.set(key, v)

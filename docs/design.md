@@ -259,13 +259,14 @@ The reading of the spectra is the reader's load, whichever it is: `loading mzML`
   `lfq:mapping_tolerance` and `lfq:n_isotopes` in All parameters): OpenNuXL runs FeatureFinderIdentification on the
   MS1 spectra of each input, one feature per precursor ion (the sequence with its modifications and the adduct as a
   formula modification, and the charge; adducts of one formula are one precursor), and gives each hit mapped to a
-  feature its intensity (`lfq_intensity`; not normalized; skipped with a warning for Bruker `.d`) and the precursor ion
-  it was quantified for (`lfq_precursor`, "<sequence>/<charge>"). The reader keeps them in `xl.lfqIntensity` (NaN:
-  none), `xl.lfqPrecursor` ('': none) and `xl.lfq` (some hit has it); the PSM table has it as "MS1 intensity"
+  feature its intensity (`lfq_intensity`; not normalized; skipped with a warning for Bruker `.d`), the precursor ion
+  it was quantified for (`lfq_precursor`, "<sequence>/<charge>") and the feature's number in the run (`lfq_feature`).
+  The reader keeps `xl.lfqIntensity` (NaN: none), `xl.lfqFeature` (-1: none) and `xl.lfq` (some hit has it); the PSM table has it as "MS1 intensity"
   (`lfqIntensity`) and the PSM view's features list it. The roll-up (`results/lfq.ts`, once per model): counted are
-  the target PSMs within the cutoffs with an intensity; a precursor ion (`lfq_precursor` and file; without it, from an
-  older OpenNuXL, the Peptides row and charge) counts once (its largest value), so the two Peptides rows of adducts of
-  one formula (U-H2O, C-NH3) count their one feature once in a cross-linked site. Per `ResultModel.samples` column the ions are summed per measurement (its fractions) and the
+  the target PSMs within the cutoffs with an intensity; a feature (`lfq_feature` and file; without it, from an older
+  OpenNuXL, the Peptides row and charge, its largest value) counts once, so the two Peptides rows of adducts of one
+  formula (U-H2O, C-NH3) count their one feature once in a cross-linked site, and a precursor ion with two features in
+  a run (two FAIMS CV groups, isomers eluting apart) counts both. Per `ResultModel.samples` column the ions are summed per measurement (its fractions) and the
   measurements merged into the column (technical replicates) averaged; then each column is scaled so that its median
   log2 intensity of the peptides without cross-link and contaminant meets the mean of the columns' medians. A protein
   sums its peptides without cross-link (each once), a cross-linked site the ions of its PSMs (`lfqRollupOf`). Peptides

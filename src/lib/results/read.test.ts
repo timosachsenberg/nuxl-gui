@@ -307,16 +307,19 @@ describe('readSearch: Percolator, the precursor error, the FDR group', () => {
         n === 1
           ? ''
           : `\t\t\t\t<UserParam type="float" name="lfq_intensity" value="${1000 * (n + 1)}"/>\n` +
-            (n === 0 ? '\t\t\t\t<UserParam type="string" name="lfq_precursor" value="PEPTIDEK.(NuXL_adduct_C9H11N2O8P1)/2"/>\n' : ''),
+            (n === 0
+              ? '\t\t\t\t<UserParam type="string" name="lfq_precursor" value="PEPTIDEK.(NuXL_adduct_C9H11N2O8P1)/2"/>\n' +
+                '\t\t\t\t<UserParam type="int" name="lfq_feature" value="7"/>\n'
+              : ''),
       )
     const r = await percolated(lfq)
     const { xl } = r.tables.psms
     expect(xl.lfq).toBe(true)
     expect([xl.lfqIntensity[5], xl.lfqIntensity[6], xl.lfqIntensity[7]]).toEqual([1000, NaN, 3000])
     expect(xl.lfqIntensity[0]).toBeNaN()
-    // the quantified precursor ion; '' where there is none (an older OpenNuXL, or not quantified)
-    expect([xl.lfqPrecursor[5], xl.lfqPrecursor[6], xl.lfqPrecursor[7]]).toEqual(['PEPTIDEK.(NuXL_adduct_C9H11N2O8P1)/2', '', ''])
-    expect(xl.lfqPrecursor[0]).toBe('')
+    // the feature; -1 where there is none (an older OpenNuXL, or not quantified)
+    expect([xl.lfqFeature[5], xl.lfqFeature[6], xl.lfqFeature[7]]).toEqual([7, -1, -1])
+    expect(xl.lfqFeature[0]).toBe(-1)
     expect((await readExample()).tables.psms.xl.lfq).toBe(false)
   })
 

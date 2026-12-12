@@ -112,9 +112,10 @@ export type CrossLinkColumns = {
    */
   lfqIntensity: Float64Array
   /**
-   * The precursor ion the intensity was quantified for (lfq_precursor, "<sequence>/<charge>"): PSMs with the same one in
-   * a run share one feature, also from different peptide rows (adducts of the same sum formula, e.g. U-H2O and C-NH3).
-   * '': none (not quantified, or an older OpenNuXL; then a precursor ion is a peptide row and charge)
+   * The feature of the intensity (lfq_feature: its number in the run): PSMs of a run with the same one share one measured
+   * intensity, also from different peptide rows (adducts of the same sum formula, e.g. U-H2O and C-NH3); a precursor ion
+   * can have several (e.g. in two FAIMS CV groups). -1: none (not quantified, or an older OpenNuXL; then a peptide row
+   * and charge stand for one)
    */
-  lfqPrecursor: string[]
+  lfqFeature: Int32Array
 }

@@ -108,17 +108,16 @@ describe('the label-free roll-up', () => {
     near(r.intensity, [50 * Math.SQRT2, 500 * Math.SQRT1_2])
   })
 
-  it("counts a precursor ion of two adducts of one sum formula once (OpenNuXL's lfq_precursor)", () => {
+  it("counts each feature once (OpenNuXL's lfq_feature): two adducts of one sum formula share one", () => {
     // CCCCCK with U-H2O and with C-NH3: two peptide rows, one precursor ion (one feature) at C8, in sample a and b
     const peptides = [...PEPTIDES, { sequence: 'CCCCCK', adduct: 'C-NH3', proteins: [0] }]
-    const precursor = 'CCCCCK.(NuXL_adduct_C9H11N2O8P1)/3'
     const psms: PsmSpec[] = [
-      { peptide: 0, file: 0, charge: 2, lfq: 100 },
-      { peptide: 0, file: 2, charge: 2, lfq: 100 },
-      { peptide: 2, file: 0, charge: 3, site: 1, lfq: 100, lfqPrecursor: precursor },
-      { peptide: 5, file: 0, charge: 3, site: 1, lfq: 100, lfqPrecursor: precursor },
-      { peptide: 2, file: 2, charge: 3, site: 1, lfq: 300, lfqPrecursor: precursor },
-      { peptide: 5, file: 2, charge: 3, site: 1, lfq: 300, lfqPrecursor: precursor },
+      { peptide: 0, file: 0, charge: 2, lfq: 100, lfqFeature: 0 },
+      { peptide: 0, file: 2, charge: 2, lfq: 100, lfqFeature: 0 },
+      { peptide: 2, file: 0, charge: 3, site: 1, lfq: 100, lfqFeature: 1 },
+      { peptide: 5, file: 0, charge: 3, site: 1, lfq: 100, lfqFeature: 1 },
+      { peptide: 2, file: 2, charge: 3, site: 1, lfq: 300, lfqFeature: 1 }, // (another run: its own numbers)
+      { peptide: 5, file: 2, charge: 3, site: 1, lfq: 300, lfqFeature: 1 },
     ]
     const build = (specs: PsmSpec[]) =>
       buildModel(makeTables({ files: FRACTIONED, proteins: PROTEINS, peptides, psms: specs }), fractionedDesign(), {
@@ -137,11 +136,24 @@ describe('the label-free roll-up', () => {
     // each peptide row shows its precursor's feature
     near(q.peptide.intensity.subarray(2 * 2, 2 * 2 + 2), [100, 300])
     near(q.peptide.intensity.subarray(5 * 2, 5 * 2 + 2), [100, 300])
-    // without lfq_precursor (an older OpenNuXL): a precursor ion per peptide row
-    const old = build(psms.map(({ lfqPrecursor: _, ...p }) => p))
+    // without lfq_feature (an older OpenNuXL): one per peptide row and charge
+    const old = build(psms.map(({ lfqFeature: _, ...p }) => p))
     const r2 = lfqRollupOf(old, lfqOf(old)!, crossLinkedSites(old, 0)[0].rows)
     expect(r2.ions).toBe(4)
     near(r2.intensity, [200, 600])
+
+    // one precursor ion with two features in a run (e.g. FAIMS CV groups, isomers eluting apart): both count
+    const apart = build([
+      ...psms.slice(0, 2),
+      { peptide: 2, file: 0, charge: 3, site: 1, lfq: 100, lfqFeature: 1 },
+      { peptide: 2, file: 0, charge: 3, site: 1, lfq: 200, lfqFeature: 2 },
+      { peptide: 2, file: 2, charge: 3, site: 1, lfq: 300, lfqFeature: 1 },
+    ])
+    const qa = lfqOf(apart)!
+    const r3 = lfqRollupOf(apart, qa, crossLinkedSites(apart, 0)[0].rows)
+    expect(r3.ions).toBe(3)
+    near(r3.intensity, [300, 300])
+    near(qa.peptide.intensity.subarray(2 * 2, 2 * 2 + 2), [300, 300])
   })
 
   it('leaves one sample as it is, and a sample without an ion empty', () => {

@@ -103,7 +103,7 @@ export const helpSections: HelpSection[] = [
       {
         term: 'MS1 intensity: roll-up',
         text:
-          'With label-free quantification, the PSM table has each PSM\'s MS1 intensity (its precursor\'s feature) and Peptides and Proteins one MS1 intensity column per sample. Counted are the target PSMs within the FDRs with an intensity; a precursor ion (peptide with its adduct\'s sum formula, charge and file: the one OpenNuXL quantified) counts once, so a site with two adducts of one formula, e.g. U-H2O and C-NH3, counts their feature once. ' +
+          'With label-free quantification, the PSM table has each PSM\'s MS1 intensity (its precursor\'s feature) and Peptides and Proteins one MS1 intensity column per sample. Counted are the target PSMs within the FDRs with an intensity; each precursor ion feature counts once: two adducts of one sum formula, e.g. U-H2O and C-NH3, share one feature, which a site with both counts once, and a precursor ion with two features in a file (e.g. in two FAIMS CV groups) counts both. ' +
           'A peptide sums its precursor ions (its charges), a sample its fractions; the technical replicates of a sample are averaged unless shown separately. ' +
           'Each sample is then normalized: its median log2 intensity over the peptides without cross-link of non-contaminant proteins is brought to the mean of the samples\' medians (the Samples tab lists the factors). ' +
           'A protein sums its peptides without cross-link (each once), a cross-linked site in the protein panel the precursor ions of the PSMs localized to it. “–” is no quantified precursor ion in that sample (a missing value, not zero). The CSV export has the columns as “<sample> MS1 intensity”.',
