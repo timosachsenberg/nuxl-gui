@@ -303,12 +303,20 @@ describe('readSearch: Percolator, the precursor error, the FDR group', () => {
   test('label-free quantification: the MS1 intensity of the PSMs mapped to a feature, NaN for the others', async () => {
     // the cross-links' PSMs quantified, the second not; the peptides' file without the option's values
     const lfq = (xls: string) =>
-      withParams(xls, (n) => (n === 1 ? '' : `\t\t\t\t<UserParam type="float" name="lfq_intensity" value="${1000 * (n + 1)}"/>\n`))
+      withParams(xls, (n) =>
+        n === 1
+          ? ''
+          : `\t\t\t\t<UserParam type="float" name="lfq_intensity" value="${1000 * (n + 1)}"/>\n` +
+            (n === 0 ? '\t\t\t\t<UserParam type="string" name="lfq_precursor" value="PEPTIDEK.(NuXL_adduct_C9H11N2O8P1)/2"/>\n' : ''),
+      )
     const r = await percolated(lfq)
     const { xl } = r.tables.psms
     expect(xl.lfq).toBe(true)
     expect([xl.lfqIntensity[5], xl.lfqIntensity[6], xl.lfqIntensity[7]]).toEqual([1000, NaN, 3000])
     expect(xl.lfqIntensity[0]).toBeNaN()
+    // the quantified precursor ion; '' where there is none (an older OpenNuXL, or not quantified)
+    expect([xl.lfqPrecursor[5], xl.lfqPrecursor[6], xl.lfqPrecursor[7]]).toEqual(['PEPTIDEK.(NuXL_adduct_C9H11N2O8P1)/2', '', ''])
+    expect(xl.lfqPrecursor[0]).toBe('')
     expect((await readExample()).tables.psms.xl.lfq).toBe(false)
   })
 

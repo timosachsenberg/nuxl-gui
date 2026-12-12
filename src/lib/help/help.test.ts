@@ -26,7 +26,7 @@ describe('the help', () => {
     expect(items.find((i) => i.term === 'Quantification: label-free')?.text).toContain('FeatureFinderIdentification')
     const rollup = items.find((i) => i.term === 'MS1 intensity: roll-up')
     expect(rollup?.text).toContain('median log2 intensity')
-    expect(rollup?.text).toContain('a precursor ion (peptide, charge and file) counts once')
+    expect(rollup?.text).toContain('counts their feature once')
   })
 
   it('opens at the section of what is on screen', () => {

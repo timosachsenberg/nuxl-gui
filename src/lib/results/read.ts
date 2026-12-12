@@ -34,7 +34,7 @@ import { readSpectrum, spectrumIndex, SpectrumError, type MzmlSpectrum, type Rea
 import { chunkRange, metadataOfTail, partOfParquet, readLeaf, startZstd, type ParquetFile } from './parquet'
 import type { FileMetaData } from 'hyparquet'
 import { passesPeptideQ, withinCutoffs } from './model'
-import { LFQ_INTENSITY } from './lfq'
+import { LFQ_INTENSITY, LFQ_PRECURSOR } from './lfq'
 import { REPORTER_PREFIX, REPORTER_PURITY, reporterChannels } from './reporters'
 import { isShortXL, pooledQValues, rankScores, type PooledHit, type XLGroups } from './pooled'
 import { parseOutputs, toSummary, type InputCounts, type NuxlSummary, type RunOutputs } from './summary'
@@ -601,6 +601,7 @@ export async function readSearch(files: SearchFiles, options: ReadOptions = {}):
     reporterPurity: new Float64Array(count).fill(NaN),
     lfq: parts.some((part) => part.id.hits.params.has(LFQ_INTENSITY)),
     lfqIntensity: new Float64Array(count).fill(NaN),
+    lfqPrecursor: new Array<string>(count).fill(''),
   }
 
   const peptideRow = new Map<string, number>()
@@ -658,6 +659,7 @@ export async function readSearch(files: SearchFiles, options: ReadOptions = {}):
     const reporterColumns = channels.map((c) => (hits.params.has(REPORTER_PREFIX + c) ? num(REPORTER_PREFIX + c) : null))
     const purity = num(REPORTER_PURITY)
     const lfqIntensity = num(LFQ_INTENSITY)
+    const lfqPrecursor = txt(LFQ_PRECURSOR)
     const featureColumns = featureNames.map((f) => (hits.params.has(f) ? num(f) : null))
     // the custom modifications of the run: OpenNuXL's precursor adducts by id, with their masses
     const definitions = new Map<string, number>()
@@ -726,6 +728,7 @@ export async function readSearch(files: SearchFiles, options: ReadOptions = {}):
       }
       xl.reporterPurity[i] = purity[h]
       xl.lfqIntensity[i] = lfqIntensity[h]
+      xl.lfqPrecursor[i] = lfqIntensity[h] > 0 ? lfqPrecursor[h] : ''
 
       // its peptide, unique by the OpenMS string and the adduct
       const openms = hits.sequence[h]

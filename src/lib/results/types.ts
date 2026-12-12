@@ -111,4 +111,10 @@ export type CrossLinkColumns = {
    * the same for the PSMs of one precursor ion mapped to it, not normalized. NaN: not mapped to a feature
    */
   lfqIntensity: Float64Array
+  /**
+   * The precursor ion the intensity was quantified for (lfq_precursor, "<sequence>/<charge>"): PSMs with the same one in
+   * a run share one feature, also from different peptide rows (adducts of the same sum formula, e.g. U-H2O and C-NH3).
+   * '': none (not quantified, or an older OpenNuXL; then a precursor ion is a peptide row and charge)
+   */
+  lfqPrecursor: string[]
 }

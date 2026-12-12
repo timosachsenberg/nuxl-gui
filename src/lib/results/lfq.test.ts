@@ -108,6 +108,42 @@ describe('the label-free roll-up', () => {
     near(r.intensity, [50 * Math.SQRT2, 500 * Math.SQRT1_2])
   })
 
+  it("counts a precursor ion of two adducts of one sum formula once (OpenNuXL's lfq_precursor)", () => {
+    // CCCCCK with U-H2O and with C-NH3: two peptide rows, one precursor ion (one feature) at C8, in sample a and b
+    const peptides = [...PEPTIDES, { sequence: 'CCCCCK', adduct: 'C-NH3', proteins: [0] }]
+    const precursor = 'CCCCCK.(NuXL_adduct_C9H11N2O8P1)/3'
+    const psms: PsmSpec[] = [
+      { peptide: 0, file: 0, charge: 2, lfq: 100 },
+      { peptide: 0, file: 2, charge: 2, lfq: 100 },
+      { peptide: 2, file: 0, charge: 3, site: 1, lfq: 100, lfqPrecursor: precursor },
+      { peptide: 5, file: 0, charge: 3, site: 1, lfq: 100, lfqPrecursor: precursor },
+      { peptide: 2, file: 2, charge: 3, site: 1, lfq: 300, lfqPrecursor: precursor },
+      { peptide: 5, file: 2, charge: 3, site: 1, lfq: 300, lfqPrecursor: precursor },
+    ]
+    const build = (specs: PsmSpec[]) =>
+      buildModel(makeTables({ files: FRACTIONED, proteins: PROTEINS, peptides, psms: specs }), fractionedDesign(), {
+        showTechReplicates: false,
+        psmFdr: 0.01,
+        proteinFdr: 1,
+        channels: null,
+      })
+    const m = build(psms)
+    const q = lfqOf(m)!
+    const sites = crossLinkedSites(m, 0)
+    expect(sites.map((s) => s.position)).toEqual([7])
+    const r = lfqRollupOf(m, q, sites[0].rows)
+    expect(r.ions).toBe(2) // one per run, not one per adduct
+    near(r.intensity, [100, 300])
+    // each peptide row shows its precursor's feature
+    near(q.peptide.intensity.subarray(2 * 2, 2 * 2 + 2), [100, 300])
+    near(q.peptide.intensity.subarray(5 * 2, 5 * 2 + 2), [100, 300])
+    // without lfq_precursor (an older OpenNuXL): a precursor ion per peptide row
+    const old = build(psms.map(({ lfqPrecursor: _, ...p }) => p))
+    const r2 = lfqRollupOf(old, lfqOf(old)!, crossLinkedSites(old, 0)[0].rows)
+    expect(r2.ions).toBe(4)
+    near(r2.intensity, [200, 600])
+  })
+
   it('leaves one sample as it is, and a sample without an ion empty', () => {
     const psms: PsmSpec[] = [
       { peptide: 0, file: 0, lfq: 100 },

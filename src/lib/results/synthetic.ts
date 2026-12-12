@@ -66,6 +66,8 @@ export type PsmSpec = {
   purity?: number
   /** Label-free quantification: the MS1 intensity of the precursor; default NaN (none) */
   lfq?: number
+  /** Label-free quantification: the quantified precursor ion (lfq_precursor); default '' (unknown) */
+  lfqPrecursor?: string
 }
 
 export type TablesSpec = {
@@ -142,7 +144,10 @@ export function makeTables(spec: TablesSpec): ResultTables {
     })
   }
   psm.xl.lfq = spec.lfq ?? psms.some((p) => p.lfq !== undefined)
-  psms.forEach((p, i) => (psm.xl.lfqIntensity[i] = p.lfq ?? NaN))
+  psms.forEach((p, i) => {
+    psm.xl.lfqIntensity[i] = p.lfq ?? NaN
+    psm.xl.lfqPrecursor[i] = p.lfqPrecursor ?? ''
+  })
 
   return {
     files: spec.files,
@@ -440,6 +445,7 @@ export function noCrossLinks(count: number): CrossLinkColumns {
     reporterPurity: new Float64Array(count).fill(NaN),
     lfq: false,
     lfqIntensity: new Float64Array(count).fill(NaN),
+    lfqPrecursor: new Array<string>(count).fill(''),
   }
 }
 
