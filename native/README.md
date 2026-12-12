@@ -152,7 +152,7 @@ ctest --test-dir <OpenMS checkout>/build -R "OpenNuXL|Percolator_test" -j 32 --o
 ## The OpenMS pin
 
 `OPENMS_COMMIT` holds the full hash of the OpenMS commit the app's OpenNuXL is built from, a commit of
-`develop` (for now the head of a pull request, see below). The app's allowlist of OpenNuXL's options (`src-tauri/src/args.rs`, `PARAMETERS`), the stages of its
+`develop`. The app's allowlist of OpenNuXL's options (`src-tauri/src/args.rs`, `PARAMETERS`), the stages of its
 progress (`progress.rs`) and the names of its derived outputs (`run.rs`, `find_outputs`; `NuXLFDR.cpp`) are those
 of the pinned `OpenNuXL.cpp`: check them when the pin moves. The pin has to include OpenMS#10816 (develop
 `f3581006`): from there OpenNuXL reads `.raw`, `.d` (and mzPeak) through `FileHandler` itself instead of converting a
@@ -168,13 +168,12 @@ with tied residues, `NuXL:localization_delta` and a secondary site (`NuXL:second
 view shows), its score no longer between 0 and 1, and `NuXL:localization` counting with every preset that prescribes
 none (only RNA-SDA's NHS does); OpenMS#10949: MS2 deisotoping no longer deletes real fragment ions; and OpenMS#10957:
 the larger fragment adducts of oligonucleotide adducts (`NuXL:oligo_fragment_adducts`, `U` in the RNA-UV presets;
-labels like `y5+UU+`, `b3+pUp-H2O+`, which `nuxl-theoretical.ts` computes). The current pin is the head of
-OpenMS#11132 (on develop `6c063d0` and OpenMS#11130): OpenNuXL's isobaric quantification (`isobaric:type`,
+labels like `y5+UU+`, `b3+pUp-H2O+`, which `nuxl-theoretical.ts` computes). The current pin (develop
+`f6bf3c5`) adds OpenMS#11130 and #11132: OpenNuXL's isobaric quantification (`isobaric:type`,
 `isobaric:isotope_correction`, `isobaric:reporter_mass_shift`, `isobaric:min_reporter_intensity`; the reporter ion
 intensities `isobaric_intensity_<channel>` and the purity `isobaric_purity` on every hit), which the search form's
-Quantification card sets and the PSM table shows. GitHub serves the commits of a pull request from OpenMS/OpenMS
-(`refs/pull/<n>/head`), so CI can check it out; once the pull requests are merged, move the pin to the merge on
-`develop`. CI checks the commit out of OpenMS/OpenMS; it never builds from local state.
+Quantification card sets and the PSM table shows. CI checks the commit out of OpenMS/OpenMS; it never builds from
+local state.
 
 ## Bundling OpenNuXL
 
