@@ -14,7 +14,7 @@ import { toCsv, toTsv } from './csv'
 import { cleanNote, curationChanged, NONE, readCuration, writeCuration, type CuratedPsm, type Mark } from './curation'
 import { levelTotal } from './figures'
 import { applyFilters, initialFilters, sortRows, type FilterState } from './filters'
-import { buildModel, peptideCounts, type Level, type ResultModel } from './model'
+import { buildModel, peptideCounts, psmFractionNumber, type Level, type ResultModel } from './model'
 import { columnSpecs, csvColumns, defaultHidden, visibleSpecs } from './table-columns'
 
 export type Tab = 'overview' | 'proteins' | 'peptides' | 'psms' | 'samples' | 'qc'
@@ -502,7 +502,7 @@ export class ResultsView {
    * "Open in PSM table": the PSM table shows the PSMs of one `protein`, or of one `peptide` (a row of
    * `tables.peptides`: "All n in the PSM table"), and only those. A chip ("Protein: <accession>",
    * "Peptide: <ProForma>") says so and removes the filter. The table is at the search's cutoffs, of all kinds and
-   * adducts, without text filter or the other restriction, and shows contaminants or decoys if the protein or
+   * adducts, of all fractions and files, without text filter or the other restriction, and shows contaminants or decoys if the protein or
    * peptide is one.
    */
   filterBy(what: { protein: number } | { peptide: number }): void {
@@ -524,6 +524,8 @@ export class ResultsView {
       nucleotide: '',
       proteinFilter: 'protein' in what ? index : undefined,
       peptideFilter: 'peptide' in what ? index : undefined,
+      fraction: 0,
+      file: -1,
       hideContaminants: contaminant ? false : f.hideContaminants,
       showDecoys: decoy ? true : f.showDecoys,
     }
@@ -533,7 +535,7 @@ export class ResultsView {
   /**
    * Opens PSM `i` (a row of `tables.psms`) in the PSM view, from the PSM table: the PSMs tab with the
    * PSM selected. A filter that hides it is lifted (text, protein and peptide filters, the cutoffs,
-   * the kind, adduct and nucleotide filters that exclude it, contaminants or decoys as far as it is one), so that
+   * the kind, adduct, nucleotide, fraction and file filters that exclude it, contaminants or decoys as far as it is one), so that
    * it is a row of the list beside the view.
    */
   openPsm(i: number): void {
@@ -554,6 +556,8 @@ export class ResultsView {
         nucleotide: f.nucleotide === ps.xl.nucleotide[i] ? f.nucleotide : '',
         proteinFilter: undefined,
         peptideFilter: undefined,
+        fraction: f.fraction === psmFractionNumber(m, i) ? f.fraction : 0,
+        file: f.file === ps.file[i] ? f.file : -1,
         hideContaminants: m.peptide.contaminant[ps.peptide[i]] ? false : f.hideContaminants,
         showDecoys: ps.decoy[i] ? true : f.showDecoys,
       }
@@ -587,6 +591,8 @@ export class ResultsView {
       nucleotide: '',
       proteinFilter: protein,
       peptideFilter: peptide ?? undefined,
+      fraction: 0,
+      file: -1,
       hideContaminants: m.peptide.contaminant[ps.peptide[i]] ? false : restore.hideContaminants,
       showDecoys: ps.decoy[i] ? true : restore.showDecoys,
     }

@@ -249,11 +249,20 @@ The reading of the spectra is the reader's load, whichever it is: `loading mzML`
   normalized intensities per Peptides row (a cross-link peptide with each adduct a row), per protein (its peptides
   without cross-link, each once) and per cross-linked site (`CrossLinkedSite.rows`); shown relative to the mean of the
   plex' reference channels with a signal, else to the mean of its channels (1 is average). Peptides and Proteins have
-  a column per plex and channel (header: the channel's sample label and channel, "EGF 1 (127)") and the number of
+  a column per plex and channel (header: the channel's sample, "EGF 1", under its plex's group; in the CSV
+  "EGF 1 (127)") and the number of
   quantified PSMs (`quantPsms`), all under the Columns menu's "Reporter ions (relative)"; the CSV writes the relative
   value and the sum (`reporterSum:<key>`, "EGF 1 (127) intensity"). The PSM view shows the PSM's relative intensities
   as bars coloured by condition (`ReporterBars.svelte`, the categorical colours `--series-1..8` of `app.css`), the
   protein panel the protein's and its sites' (`ProteinQuant.svelte`);
+- fractions (`model.ts`): the per-sample columns sum a sample's fractions, and "Found in" counts biological samples.
+  `ResultModel.fractions` are the fraction numbers entered in the design: a file without one is grouped as fraction 1
+  by the design (`ResolvedRow.assumed.fraction`), but has no Fraction in the results (`psmFraction` `NO_FRACTION`,
+  an empty cell in the CSV) and counts in no fraction. With any fraction entered the tables have the fraction columns
+  (hidden until shown); with more than one, each PSM shows its file's Fraction and File, the PSM table filters by
+  either (`FilterState.fraction`, `file`), and the Proteins and Peptides tables count the fractions with a PSM, of
+  any sample (`foundInFractions`; the Peptides table at its own cutoff, as its other counts). The CSV writes the
+  count and the fractions ("1;2;5");
 - a peptide PSM is within the peptide FDR t as OpenNuXL would report it at `report:peptideFDR` t: PSM q-value ≤ t and
   `peptide q-value` < t (NuXLFDR filters on both); a cross-link PSM by its q-value ≤ the cross-link FDR and, at a
   cross-link peptide FDR u < 1, its `peptide q-value` < u (as NuXLFDR at `report:xl_peptidelevel_FDR` u; OpenNuXL

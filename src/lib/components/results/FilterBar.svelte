@@ -2,7 +2,8 @@
   // The one filter row of a level: text; the kind (all, cross-links, peptides; on proteins: cross-linked ones);
   // on peptides and PSMs the q-value cutoffs of the peptide PSMs and of the cross-links (tightening the search's
   // only), the adduct and the nucleotide; on proteins the minimum peptides and "found in" (OpenNuXL has no protein
-  // FDR: the proteins count the PSMs at the search's cutoffs); on PSMs the curation; contaminants as a chip; "n of total".
+  // FDR: the proteins count the PSMs at the search's cutoffs); on PSMs the curation, the fraction (fractionated samples) and
+  // the file (more than one searched); contaminants as a chip; "n of total".
   import FdrInput from '$lib/components/FdrInput.svelte'
   import ChoiceSelect from '$lib/components/search/ChoiceSelect.svelte'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
@@ -12,7 +13,8 @@
   import { CURATION_FILTERS, PEPTIDE_CURATION_FILTERS, type CurationFilter } from '$lib/results/curation'
   import CurationMenu from './CurationMenu.svelte'
   import { formatCount, parseAccession } from '$lib/results/display'
-  import { crossLinkChoices, type Kind } from '$lib/results/filters'
+  import { NO_FRACTION } from '$lib/results/model'
+  import { crossLinkChoices, sourceChoices, type Kind } from '$lib/results/filters'
   import type { LevelState, ResultsView } from '$lib/results/view.svelte'
   import { cn } from '$lib/utils'
   import ChevronDown from '@lucide/svelte/icons/chevron-down'
@@ -58,6 +60,19 @@
     { value: ANY, label: 'Any nucleotide' },
     ...choices.nucleotides.map((c) => ({ value: c.value, label: `${adductLabel(c.value)} (${formatCount(c.psms)})` })),
   ])
+  // the PSMs' fractions and files (with their target PSMs at the search's cutoffs)
+  const sources = $derived(sourceChoices(m))
+  // a fraction filter narrows something: more than one fraction, or one beside files without a fraction
+  const fractionFilter = $derived(m.fractions.length > 1 || (m.fractions.length === 1 && m.psmFraction.includes(NO_FRACTION)))
+  const fractionOptions = $derived([
+    { value: '0', label: 'Any fraction' },
+    ...sources.fractions.map((c) => ({ value: String(c.value), label: `${c.label} (${formatCount(c.psms)})` })),
+  ])
+  const fileOptions = $derived([
+    { value: '-1', label: 'Any file' },
+    ...sources.files.map((c) => ({ value: String(c.value), label: `${c.label} (${formatCount(c.psms)})` })),
+  ])
+
   /** The cutoff popover's trigger: the peptide PSMs' and, with cross-links, theirs. */
   const qSummary = $derived(
     hasXl
@@ -229,6 +244,23 @@
         options={foundChoices}
         onChange={(v) => (level.filters.minReplicatesInCondition = Number(v))} />
     {/if}
+  {/if}
+
+  {#if level.level === 'psms' && fractionFilter}
+    <ChoiceSelect
+      class="w-auto"
+      ariaLabel="Fraction"
+      value={String(level.filters.fraction)}
+      options={fractionOptions}
+      onChange={(v) => (level.filters.fraction = Number(v))} />
+  {/if}
+  {#if level.level === 'psms' && sources.files.length > 1}
+    <ChoiceSelect
+      class="w-auto max-w-64"
+      ariaLabel="File"
+      value={String(level.filters.file)}
+      options={fileOptions}
+      onChange={(v) => (level.filters.file = Number(v))} />
   {/if}
 
   {#if level.level !== 'proteins'}

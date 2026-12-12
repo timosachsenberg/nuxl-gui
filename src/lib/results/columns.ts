@@ -8,7 +8,7 @@
 
 import { MARK_NAMES, peptideMarks } from './curation'
 import { parseAccession, parseDescription } from './display'
-import { baseName, type Level, type PeptideCounts, type ResultModel } from './model'
+import { baseName, fractionsOf, psmFractionNumber, type Level, type PeptideCounts, type ResultModel } from './model'
 import { firstOccurrence, occurrences, peptideSite, positionText, proteinSites, psmSite, rangeSortKey, siteSortKey, siteText } from './positions'
 import { proteinXlSites } from './protein'
 import { quantOf } from './quant'
@@ -90,6 +90,9 @@ const proteins: Record<string, ColumnDef> = {
   xlSites: num('XL sites', (m, p) => proteinXlSites(m)[p]),
   xlPsms: num('XL PSMs', (m, p) => m.protein.xlPsms[p]),
   foundIn: num('Found in', (m, p) => m.protein.foundIn[p]),
+  // the fractions with a PSM (fractionated samples): how many, and which ("1;2;5")
+  foundInFractions: num('Found in fractions', (m, p) => m.protein.foundInFractions[p]),
+  fractionList: str('Fractions', (m, p) => fractionsOf(m, m.protein.inFraction, p).join(';')),
   contaminant: num('Contaminant', (m, p) => m.protein.contaminant[p]),
   decoy: num('Decoy', (m, p) => m.tables.proteins.decoy[p]),
 }
@@ -105,6 +108,8 @@ const peptides: Record<string, ColumnDef> = {
   psms: num('PSMs', (_, k, c) => c.psms[k]),
   bestQ: num('Best PSM q-value', (m, k) => m.peptide.bestQ[k]),
   foundIn: num('Found in', (_, k, c) => c.foundIn[k]),
+  foundInFractions: num('Found in fractions', (_, k, c) => c.foundInFractions[k]),
+  fractionList: str('Fractions', (m, k, c) => fractionsOf(m, c.inFraction, k).join(';')),
   contaminant: num('Contaminant', (m, k) => m.peptide.contaminant[k]),
   decoy: num('Decoy', (m, k) => m.tables.peptides.decoy[k]),
   // NuXL: the nucleic acid adduct ('' none) and whether the peptide is a cross-link
@@ -121,6 +126,8 @@ const psms: Record<string, ColumnDef> = {
   // sorts by the file's position in the search, prints its name (without directories)
   file: label('File', (m, i) => m.tables.psms.file[i], (m, i) => baseName(m.tables.files[m.tables.psms.file[i]])),
   sample: label('Sample', (m, i) => m.psmSample[i], (m, i) => m.samples[m.psmSample[i]].label),
+  // the fraction of its file as entered in the design (empty for a file without one)
+  fraction: num('Fraction', (m, i) => psmFractionNumber(m, i)),
   nativeId: { ...str('Spectrum', (m, i) => m.tables.psms.nativeId[i]), natural: true },
   rt: num('RT (s)', (m, i) => m.tables.psms.rt[i]),
   mz: num('m/z', (m, i) => m.tables.psms.mz[i]),

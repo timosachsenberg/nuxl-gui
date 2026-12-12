@@ -12,7 +12,7 @@
   import { ACCEPTED, MARK_NAMES, REJECTED } from '$lib/results/curation'
   import { psmSite } from '$lib/results/positions'
   import { reporterChannelOf } from '$lib/results/reporters'
-  import { baseName } from '$lib/results/model'
+  import { NO_FRACTION, baseName, psmFractionNumber } from '$lib/results/model'
   import { formatIntensity, formatQCompact, formatQValue, formatScore, spectrumLabel } from '$lib/results/display'
   import type { LevelState, ResultsView } from '$lib/results/view.svelte'
   import { adductTitle, fdrGroupLabel, fixed, signed, siteScoreText, tableColumns, type CellDef } from './cells'
@@ -118,7 +118,13 @@
       case 'pep':
         return { cell: (i) => formatQValue(ps.pep[i]) }
       case 'file':
-        return { cell: (i) => baseName(m.tables.files[ps.file[i]]) }
+        return { cell: (i) => baseName(m.tables.files[ps.file[i]]), cellTitle: (i) => m.tables.files[ps.file[i]] }
+      case 'fraction':
+        return {
+          cell: (i) => (m.psmFraction[i] === NO_FRACTION ? '–' : String(psmFractionNumber(m, i))),
+          placeholder: (i) => m.psmFraction[i] === NO_FRACTION,
+          cellTitle: (i) => (m.psmFraction[i] === NO_FRACTION ? 'No fraction in the experimental design' : undefined),
+        }
       case 'isotopeError':
         return { cell: (i) => String(ps.isotopeError[i]) }
       case 'crossLink':

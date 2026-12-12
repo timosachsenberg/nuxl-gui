@@ -85,6 +85,7 @@ export const helpSections: HelpSection[] = [
       { term: 'Protein row', text: 'Opens the protein panel beside the table (see Protein panel).' },
       { term: 'Peptide or PSM row', text: 'Opens the PSM view with the annotated spectrum (see PSM view).' },
       { term: 'Samples', text: 'Per sample of the design: its PSMs, cross-link PSMs, peptides and proteins.' },
+      { term: 'Fractions', text: 'When the design has fractions, the PSM table shows each PSM\'s Fraction and File, and its filters narrow it to one fraction or one file; the Proteins and Peptides tables count the fractions with a PSM (Fractions, e.g. 3 / 12; the tooltip lists them). A fraction counts if any sample\'s file of it has a PSM; a file without a fraction in the design has an empty Fraction and counts in none. The CSV and TSV exports have these columns, the fractions listed as 1;2;5.' },
       {
         term: 'Reporter ions: roll-up',
         text:
@@ -151,7 +152,7 @@ export const helpSections: HelpSection[] = [
       { term: 'PEP', text: 'Posterior error probability: the chance that this one PSM is wrong (Percolator).' },
       { term: 'Percolator', text: 'Rescores the PSMs with machine learning when a file has enough of them (1,000 PSMs).' },
       { term: 'Contaminants', text: 'Common contaminant proteins (cRAP) added to the database; marked, and hidden in the tables by default.' },
-      { term: 'Found in', text: 'In how many of the samples a protein or peptide was found.' },
+      { term: 'Found in', text: 'In how many of the samples a protein or peptide was found. The fractions of one sample count as one sample: Fractions counts them apart.' },
       { term: 'ProForma', text: 'The standard notation of a peptide with its modifications, used in the CSV files and when copying.' },
     ],
   },
