@@ -73,11 +73,13 @@ export type ResultModel = {
   /** Per PSM row: its column in `samples`. */
   psmSample: Uint16Array
   /**
-   * The fraction numbers of the searched files (the design's Fraction; 1 for a file without one), ascending and
-   * distinct. More than one: the samples were fractionated, and the tables count the fractions too.
+   * The fraction numbers entered in the design for the searched files, ascending and distinct; empty without any.
+   * A file without one has none here (the design groups it as fraction 1, `ResolvedRow.assumed.fraction`): it has
+   * no Fraction and counts in no fraction. Any: the PSM table has a Fraction column; more than one: the samples
+   * were fractionated, and the tables show the fractions.
    */
   fractions: number[]
-  /** Per PSM row: its file's fraction, as an index into `fractions`. */
+  /** Per PSM row: its file's fraction, as an index into `fractions`; `NO_FRACTION` for a file without one. */
   psmFraction: Uint16Array
   /** The cross-link PSMs within `xlFdr` (any, the key figures count them); 0: a search without cross-links. */
   xlPsms: number
@@ -248,11 +250,20 @@ function countPsms(
     const k = peptide[i]
     psms[k]++
     perSample[k * nS + psmSample[i]]++
-    inFraction[k * nF + psmFraction[i]] = 1
+    if (psmFraction[i] !== NO_FRACTION) inFraction[k * nF + psmFraction[i]] = 1
   }
   const foundIn = new Uint16Array(nPep)
   for (let k = 0; k < nPep; k++) foundIn[k] = samplesFound(perSample, k * nS, nS, columnSample)
   return { psms, perSample, foundIn, inFraction, foundInFractions: fractionsFound(inFraction, nPep, nF) }
+}
+
+/** `ResultModel.psmFraction` of a PSM whose file has no fraction in the design. */
+export const NO_FRACTION = 0xffff
+
+/** The fraction number of PSM `i` (its file's, as entered in the design); NaN for a file without one. */
+export function psmFractionNumber(m: Pick<ResultModel, 'fractions' | 'psmFraction'>, i: number): number {
+  const f = m.psmFraction[i]
+  return f === NO_FRACTION ? NaN : m.fractions[f]
 }
 
 /** Per row of `inFraction` (`rows × nF`): its fractions with a PSM. */
@@ -387,8 +398,9 @@ export function buildModel(
   const fileColumn = new Uint16Array(nFiles)
   for (let i = 0; i < nFiles; i++) fileColumn[i] = columnOf.get(`${d.rows[i].sample}\0${d.rows[i].techReplicate}`)!
   const columnSample = Uint16Array.from(samples, (s) => s.designSample)
-  const fractions = [...new Set(d.rows.map((r) => r.fraction))].sort((a, b) => a - b)
-  const fileFraction = Uint16Array.from(d.rows, (r) => fractions.indexOf(r.fraction))
+  // the fractions as entered: a file without one is grouped as fraction 1 by the design, but is in none here
+  const fractions = [...new Set(d.rows.filter((r) => !r.assumed.fraction).map((r) => r.fraction))].sort((a, b) => a - b)
+  const fileFraction = Uint16Array.from(d.rows, (r) => (r.assumed.fraction ? NO_FRACTION : fractions.indexOf(r.fraction)))
 
   // the columns of each condition, by biological sample (samples are ordered by condition already)
   const byCondition = new Map<string | null, Map<number, number[]>>()

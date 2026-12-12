@@ -70,13 +70,20 @@ function reporterSpecs(m: ResultModel): ColumnSpec[] {
 }
 
 /**
- * The "Fractions" column of the Proteins and Peptides tables, when the samples were fractionated (the design has more
- * than one fraction number): in how many fractions the row has a PSM, of any sample.
+ * The "Fractions" column of the Proteins and Peptides tables, when fractions were entered in the design: in how many
+ * fractions the row has a PSM, of any sample. Shown when the samples were fractionated (more than one fraction
+ * number), else hidden until shown.
  */
 function fractionSpecs(m: ResultModel, counted: string): ColumnSpec[] {
-  if (m.fractions.length < 2) return []
-  const title = `Fractions with a PSM, out of ${m.fractions.length} (the fraction numbers of the design; a fraction counts if any sample’s file of it has a PSM). ${counted} The tooltip and the CSV list them.`
-  return [col('foundInFractions', 'Fractions', 90, 'left', { csv: ['foundInFractions', 'fractionList'], optional: 'shown', title })]
+  if (m.fractions.length === 0) return []
+  const title = `Fractions with a PSM, out of ${m.fractions.length} (the fraction numbers entered in the design; a fraction counts if any sample’s file of it has a PSM, a file without one counts in none). ${counted} The tooltip and the CSV list them.`
+  return [
+    col('foundInFractions', 'Fractions', 90, 'left', {
+      csv: ['foundInFractions', 'fractionList'],
+      optional: m.fractions.length > 1 ? 'shown' : 'hidden',
+      title,
+    }),
+  ]
 }
 
 /** The columns of a level's table. */
@@ -132,8 +139,13 @@ export function columnSpecs(m: ResultModel, level: Level): ColumnSpec[] {
     col('proteins', 'Proteins', 150, 'left'),
     ...positionSpecs('OpenNuXL’s best localization; “–” when it is not localized, the possible residues in the tooltip'),
     col('sample', 'Sample', 96, 'left'),
-    ...(fractionated
-      ? [col('fraction', 'Fraction', 76, 'right', { optional: 'shown', title: 'The fraction of the PSM’s file (the experimental design’s Fraction)' })]
+    ...(m.fractions.length > 0
+      ? [
+          col('fraction', 'Fraction', 76, 'right', {
+            optional: fractionated ? 'shown' : 'hidden',
+            title: 'The fraction of the PSM’s file (the experimental design’s Fraction); empty for a file without one',
+          }),
+        ]
       : []),
     col('scan', 'Spectrum', 90, 'left', { sortKey: 'nativeId', csv: ['nativeId'], title: spectrumTitle }),
     col('charge', 'z', 44, 'right', { title: 'Charge' }),

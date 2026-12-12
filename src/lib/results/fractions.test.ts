@@ -3,7 +3,7 @@ import { input } from '../design/fixtures'
 import { resolveDesign } from '../design/model'
 import { toCsv } from './csv'
 import { applyFilters, defaultFilters, initialFilters, sourceChoices } from './filters'
-import { buildModel, fractionRanges, fractionsOf, fractionsTitle, peptideCounts } from './model'
+import { NO_FRACTION, buildModel, fractionRanges, fractionsOf, fractionsTitle, peptideCounts } from './model'
 import { makeTables } from './synthetic'
 import { columnSpecs, defaultHidden, visibleSpecs } from './table-columns'
 
@@ -66,7 +66,7 @@ describe('fractions', () => {
     expect(peptideCounts(m, 0.05)).toBe(m.peptide)
   })
 
-  it('a search without fractions has one, and no fraction columns', () => {
+  it('a search without fractions has none, and no fraction columns', () => {
     const design = resolveDesign([input('x.mzML'), input('y.mzML')])
     const tables = makeTables({
       files: ['x.mzML', 'y.mzML'],
@@ -75,8 +75,9 @@ describe('fractions', () => {
       psms: [{ peptide: 0, file: 0 }, { peptide: 0, file: 1 }],
     })
     const m = buildModel(tables, design, { showTechReplicates: false, psmFdr: 0.05, proteinFdr: 1 })
-    expect(m.fractions).toEqual([1])
-    expect(Array.from(m.protein.foundInFractions)).toEqual([1])
+    expect(m.fractions).toEqual([]) // the design groups both files as fraction 1, but none was entered
+    expect(Array.from(m.psmFraction)).toEqual([NO_FRACTION, NO_FRACTION])
+    expect(Array.from(m.protein.foundInFractions)).toEqual([0])
     for (const level of ['proteins', 'peptides', 'psms'] as const) {
       const ids = columnSpecs(m, level).map((s) => s.id)
       expect(ids).not.toContain('fraction')
@@ -84,7 +85,78 @@ describe('fractions', () => {
     }
     // the File column is there, hidden until shown
     expect(defaultHidden(columnSpecs(m, 'psms'), m)).toContain('file')
-    expect(sourceChoices(m).fractions).toHaveLength(1)
+    expect(sourceChoices(m).fractions).toHaveLength(0)
+    expect(toCsv(m, 'psms', Uint32Array.of(0), ['file', 'fraction'], defaultFilters())).toBe('\ufeffFile,Fraction\nx.mzML,\n')
+  })
+
+  // regression: a single file with an entered fraction keeps it, though nothing is fractionated
+  it('one file in fraction 5: the Fraction column is there (hidden until shown) and shows 5', () => {
+    const design = resolveDesign([input('only-F5.mzML', { fraction: 5 })])
+    const tables = makeTables({
+      files: ['only-F5.mzML'],
+      proteins: [{ accession: 'P1', sequence: 'AAAAAK' }],
+      peptides: [{ sequence: 'AAAAAK', proteins: [0] }],
+      psms: [{ peptide: 0, file: 0 }],
+    })
+    const m = buildModel(tables, design, { showTechReplicates: false, psmFdr: 0.05, proteinFdr: 1 })
+    expect(m.fractions).toEqual([5])
+    const specs = columnSpecs(m, 'psms')
+    const fraction = specs.find((s) => s.id === 'fraction')
+    expect(fraction?.optional).toBe('hidden')
+    expect(defaultHidden(specs, m)).toContain('fraction')
+    const all = { ...defaultFilters(), maxQ: 1, maxXlQ: 1 }
+    expect(toCsv(m, 'psms', Uint32Array.of(0), ['sequence', 'fraction'], all)).toBe('\ufeffSequence,Fraction\nAAAAAK,5\n')
+    expect(fractionsOf(m, m.peptide.inFraction, 0)).toEqual([5])
+    expect(toCsv(m, 'proteins', Uint32Array.of(0), ['accession', 'foundInFractions', 'fractionList'], all)).toBe(
+      '\ufeffAccession,Found in fractions,Fractions\nP1,1,5\n',
+    )
+    expect(applyFilters(m, 'psms', { ...all, fraction: 5 })).toHaveLength(1)
+  })
+
+  // regression: a file without a fraction is no observed fraction 1 (the design's grouping fallback stays internal)
+  it('one file in fraction 5 and one without: that one has its File, no Fraction, and counts in no fraction', () => {
+    const design = resolveDesign([input('f5.mzML', { fraction: 5 }), input('plain.mzML')])
+    expect(design.rows.map((r) => [r.fraction, r.assumed.fraction])).toEqual([
+      [5, false],
+      [1, true],
+    ])
+    const tables = makeTables({
+      files: ['f5.mzML', 'plain.mzML'],
+      proteins: [
+        { accession: 'P1', sequence: 'AAAAAKCCCCCK' },
+        { accession: 'P2', sequence: 'DDDDDK' },
+      ],
+      peptides: [
+        { sequence: 'AAAAAK', proteins: [0] },
+        { sequence: 'CCCCCK', proteins: [0] },
+        { sequence: 'DDDDDK', proteins: [1] },
+      ],
+      psms: [
+        { peptide: 0, file: 0 }, // fraction 5
+        { peptide: 0, file: 1 }, // no fraction
+        { peptide: 1, file: 1 }, // no fraction
+        { peptide: 2, file: 1 }, // no fraction
+      ],
+    })
+    const m = buildModel(tables, design, { showTechReplicates: false, psmFdr: 0.05, proteinFdr: 1 })
+    expect(m.fractions).toEqual([5])
+    expect(Array.from(m.psmFraction)).toEqual([0, NO_FRACTION, NO_FRACTION, NO_FRACTION])
+    const all = { ...defaultFilters(), maxQ: 1, maxXlQ: 1 }
+    expect(toCsv(m, 'psms', Uint32Array.of(0, 1), ['sequence', 'file', 'fraction'], all)).toBe(
+      '\ufeffSequence,File,Fraction\nAAAAAK,f5.mzML,5\nAAAAAK,plain.mzML,\n',
+    )
+    // peptides and proteins: only fraction 5 is observed, and only where a PSM comes from it
+    expect(Array.from(m.peptide.foundInFractions)).toEqual([1, 0, 0])
+    expect(toCsv(m, 'peptides', Uint32Array.of(0, 1, 2), ['sequence', 'foundInFractions', 'fractionList'], all)).toBe(
+      '\ufeffSequence,Found in fractions,Fractions\nAAAAAK,1,5\nCCCCCK,0,\nDDDDDK,0,\n',
+    )
+    expect(toCsv(m, 'proteins', Uint32Array.of(0, 1), ['accession', 'foundInFractions', 'fractionList'], all)).toBe(
+      '\ufeffAccession,Found in fractions,Fractions\nP1,1,5\nP2,0,\n',
+    )
+    expect(sourceChoices(m).fractions).toEqual([{ value: 5, label: 'Fraction 5', psms: 1 }])
+    // the fraction filter keeps only fraction 5; a filter for fraction 1 matches no PSM
+    expect(Array.from(applyFilters(m, 'psms', { ...all, fraction: 5 }))).toEqual([0])
+    expect(Array.from(applyFilters(m, 'psms', { ...all, fraction: 1 }))).toEqual([])
   })
 
   it('fractionated: the tables show Fraction, File and Fractions', () => {

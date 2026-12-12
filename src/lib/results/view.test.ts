@@ -363,10 +363,10 @@ describe('the protein panel', () => {
     view.openPsm(3)
     expect(view.psms.filters.file).toBe(0)
     view.psms.filters.file = 1
-    view.psms.filters.fraction = 1 // every file is fraction 1 (no fractions entered)
+    view.psms.filters.fraction = 1 // no fractions entered: no file is in fraction 1
     view.openPsm(3)
     expect(view.psms.filters.file).toBe(-1)
-    expect(view.psms.filters.fraction).toBe(1)
+    expect(view.psms.filters.fraction).toBe(0)
     expect(view.psms.rows.includes(3)).toBe(true)
     view.psms.filters.file = 1
     view.filterBy({ protein: 0 })

@@ -8,7 +8,7 @@
 
 import { MARK_NAMES, peptideMarks } from './curation'
 import { parseAccession, parseDescription } from './display'
-import { baseName, fractionsOf, type Level, type PeptideCounts, type ResultModel } from './model'
+import { baseName, fractionsOf, psmFractionNumber, type Level, type PeptideCounts, type ResultModel } from './model'
 import { firstOccurrence, occurrences, peptideSite, positionText, proteinSites, psmSite, rangeSortKey, siteSortKey, siteText } from './positions'
 import { proteinXlSites } from './protein'
 import { reporterChannelOf, reporterId, reportersColumn } from './reporters'
@@ -125,8 +125,8 @@ const psms: Record<string, ColumnDef> = {
   // sorts by the file's position in the search, prints its name (without directories)
   file: label('File', (m, i) => m.tables.psms.file[i], (m, i) => baseName(m.tables.files[m.tables.psms.file[i]])),
   sample: label('Sample', (m, i) => m.psmSample[i], (m, i) => m.samples[m.psmSample[i]].label),
-  // the fraction of its file (the design's Fraction; 1 for a file without one)
-  fraction: num('Fraction', (m, i) => m.fractions[m.psmFraction[i]]),
+  // the fraction of its file as entered in the design (empty for a file without one)
+  fraction: num('Fraction', (m, i) => psmFractionNumber(m, i)),
   nativeId: { ...str('Spectrum', (m, i) => m.tables.psms.nativeId[i]), natural: true },
   rt: num('RT (s)', (m, i) => m.tables.psms.rt[i]),
   mz: num('m/z', (m, i) => m.tables.psms.mz[i]),

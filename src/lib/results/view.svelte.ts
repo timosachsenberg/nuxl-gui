@@ -13,7 +13,7 @@ import { toCsv, toTsv } from './csv'
 import { cleanNote, curationChanged, NONE, readCuration, writeCuration, type CuratedPsm, type Mark } from './curation'
 import { levelTotal } from './figures'
 import { applyFilters, initialFilters, sortRows, type FilterState } from './filters'
-import { buildModel, peptideCounts, type Level, type ResultModel } from './model'
+import { buildModel, peptideCounts, psmFractionNumber, type Level, type ResultModel } from './model'
 import { columnSpecs, csvColumns, defaultHidden, visibleSpecs } from './table-columns'
 
 export type Tab = 'overview' | 'proteins' | 'peptides' | 'psms' | 'samples' | 'qc'
@@ -460,7 +460,7 @@ export class ResultsView {
         nucleotide: f.nucleotide === ps.xl.nucleotide[i] ? f.nucleotide : '',
         proteinFilter: undefined,
         peptideFilter: undefined,
-        fraction: f.fraction === m.fractions[m.psmFraction[i]] ? f.fraction : 0,
+        fraction: f.fraction === psmFractionNumber(m, i) ? f.fraction : 0,
         file: f.file === ps.file[i] ? f.file : -1,
         hideContaminants: m.peptide.contaminant[ps.peptide[i]] ? false : f.hideContaminants,
         showDecoys: ps.decoy[i] ? true : f.showDecoys,

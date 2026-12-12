@@ -5,7 +5,7 @@
 import { columnDef } from './columns'
 import { passesCuration, peptideMarks, peptidePassesCuration, type CurationFilter } from './curation'
 import { naturalKey, parseAccession, scanNumber } from './display'
-import { baseName, passesPeptideQ, passesQ, peptideCounts, psmPasses, qLimit, qLimits, type Level, type ResultModel } from './model'
+import { NO_FRACTION, baseName, passesPeptideQ, psmFractionNumber, passesQ, peptideCounts, psmPasses, qLimit, qLimits, type Level, type ResultModel } from './model'
 
 /** Which PSMs (peptides, proteins) a table shows: all, the cross-links (cross-linked proteins), the peptides without. */
 export type Kind = 'all' | 'xl' | 'peptide'
@@ -121,8 +121,8 @@ export type SourceChoice = { value: number; label: string; psms: number }
 const sourceCache = new WeakMap<ResultModel, { fractions: SourceChoice[]; files: SourceChoice[] }>()
 
 /**
- * What the PSM table's fraction and file filters offer: every fraction of the design and every searched file, in
- * their order, with their target PSMs within the search's cutoffs (also those without any). Once per model.
+ * What the PSM table's fraction and file filters offer: every fraction entered in the design and every searched file,
+ * in their order, with their target PSMs within the search's cutoffs (also those without any). Once per model.
  */
 export function sourceChoices(m: ResultModel): { fractions: SourceChoice[]; files: SourceChoice[] } {
   let choices = sourceCache.get(m)
@@ -133,7 +133,7 @@ export function sourceChoices(m: ResultModel): { fractions: SourceChoice[]; file
     const limits = { peptide: m.psmFdr, xl: m.xlFdr }
     for (let i = 0; i < ps.count; i++) {
       if (ps.decoy[i] || !psmPasses(m, i, limits)) continue
-      perFraction[m.psmFraction[i]]++
+      if (m.psmFraction[i] !== NO_FRACTION) perFraction[m.psmFraction[i]]++
       perFile[ps.file[i]]++
     }
     choices = {
@@ -312,7 +312,7 @@ export function applyFilters(m: ResultModel, level: Level, f: FilterState): Uint
     if (f.nucleotide && nucleotide[i] !== f.nucleotide) continue
     if (only !== undefined && k !== only) continue // an index that is no peptide matches nothing
     if (f.curation !== 'any' && !passesCuration(m.curation[i], f.curation)) continue
-    if (f.fraction > 0 && m.fractions[m.psmFraction[i]] !== f.fraction) continue
+    if (f.fraction > 0 && psmFractionNumber(m, i) !== f.fraction) continue
     if (f.file >= 0 && ps.file[i] !== f.file) continue
     out[kept++] = i
   }

@@ -13,6 +13,7 @@
   import { CURATION_FILTERS, PEPTIDE_CURATION_FILTERS, type CurationFilter } from '$lib/results/curation'
   import CurationMenu from './CurationMenu.svelte'
   import { formatCount, parseAccession } from '$lib/results/display'
+  import { NO_FRACTION } from '$lib/results/model'
   import { crossLinkChoices, sourceChoices, type Kind } from '$lib/results/filters'
   import type { LevelState, ResultsView } from '$lib/results/view.svelte'
   import { cn } from '$lib/utils'
@@ -61,6 +62,8 @@
   ])
   // the PSMs' fractions and files (with their target PSMs at the search's cutoffs)
   const sources = $derived(sourceChoices(m))
+  // a fraction filter narrows something: more than one fraction, or one beside files without a fraction
+  const fractionFilter = $derived(m.fractions.length > 1 || (m.fractions.length === 1 && m.psmFraction.includes(NO_FRACTION)))
   const fractionOptions = $derived([
     { value: '0', label: 'Any fraction' },
     ...sources.fractions.map((c) => ({ value: String(c.value), label: `${c.label} (${formatCount(c.psms)})` })),
@@ -243,7 +246,7 @@
     {/if}
   {/if}
 
-  {#if level.level === 'psms' && sources.fractions.length > 1}
+  {#if level.level === 'psms' && fractionFilter}
     <ChoiceSelect
       class="w-auto"
       ariaLabel="Fraction"
