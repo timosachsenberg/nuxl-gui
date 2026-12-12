@@ -54,3 +54,32 @@ export function missingLabelModifications(type: string, fixed: readonly string[]
     .filter((u) => u.use === 'missing')
     .map((u) => u.modification)
 }
+
+const TMT10 = ['126', '127N', '127C', '128N', '128C', '129N', '129C', '130N', '130C']
+const TMT16 = [...TMT10, '131N', '131C', '132N', '132C', '133N', '133C', '134N']
+const TMT32 = [
+  '126',
+  ...['127N', '127C', '127D'],
+  ...[128, 129, 130, 131, 132, 133].flatMap((n) => [`${n}N`, `${n}C`, `${n}ND`, `${n}CD`]),
+]
+
+/**
+ * The reporter channels of each method, in the order of the labels, as OpenMS names them (the channel names of the
+ * `*QuantitationMethod` classes of the pinned OpenMS, which OpenNuXL writes as `isobaric_intensity_<channel>`).
+ */
+export const ISOBARIC_CHANNELS: Readonly<Record<string, readonly string[]>> = {
+  tmt6plex: ['126', '127', '128', '129', '130', '131'],
+  tmt10plex: [...TMT10, '131'],
+  tmt11plex: [...TMT10, '131N', '131C'],
+  tmt16plex: TMT16,
+  tmt18plex: [...TMT16, '134C', '135N'],
+  tmt32plex: [...TMT32, '134N', '134ND', '134CD', '135ND'],
+  tmt35plex: [...TMT32, '134N', '134C', '134ND', '134CD', '135N', '135ND', '135CD'],
+  itraq4plex: ['114', '115', '116', '117'],
+  itraq8plex: ['113', '114', '115', '116', '117', '118', '119', '121'],
+}
+
+/** The reporter channels of `type` ([] for none or an unknown method). */
+export function isobaricChannels(type: string): readonly string[] {
+  return ISOBARIC_CHANNELS[type] ?? []
+}

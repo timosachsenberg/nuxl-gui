@@ -10,6 +10,7 @@ const site = (position: number, residue: string, adducts: [string, number][], sc
   score,
   accepted: 0,
   rejected: 0,
+  rows: [],
 })
 
 const albumin = (over: Partial<StructureInput> = {}): StructureInput => ({

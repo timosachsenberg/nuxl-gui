@@ -1,8 +1,13 @@
 <script lang="ts">
   // The Samples tab: for each sample of the design, grouped by condition, how many PSMs (and of them
   // cross-link PSMs), peptides and proteins the search found in it, counted as the tables count (see `sampleTable`). A condition's row
-  // and the last row count each peptide and protein once, so they are not the sums of the rows above.
+  // and the last row count each peptide and protein once, so they are not the sums of the rows above. With an isobaric
+  // quantification, the channel table below it: which sample each reporter channel holds, and the roll-up's options
+  // (results/quant.ts), changed here after the search (kept in the search folder's channels.json).
+  import ChannelTable from '$lib/components/search/ChannelTable.svelte'
+  import { Button } from '$lib/components/ui/button'
   import { Switch } from '$lib/components/ui/switch'
+  import { LOW_PURITY, NO_SIGNAL, quantOf } from '$lib/results/quant'
   import * as Table from '$lib/components/ui/table'
   import { formatCount } from '$lib/results/display'
   import { cutoffText } from '$lib/results/overview'
@@ -26,6 +31,19 @@
     proteins:
       'Proteins with a PSM in the sample (OpenNuXL estimates no protein FDR). Condition rows and the All samples row count each protein once.',
   })
+
+  const quant = $derived(quantOf(m))
+  const quantCounts = $derived.by(() => {
+    if (!quant) return null
+    let lowPurity = 0
+    let noSignal = 0
+    for (const s of quant.status) {
+      if (s === LOW_PURITY) lowPurity++
+      else if (s === NO_SIGNAL) noSignal++
+    }
+    return { lowPurity, noSignal }
+  })
+  const changed = $derived(JSON.stringify(view.channelEdit) !== JSON.stringify(view.result.channels ?? { channels: [] }))
 
   const head = 'h-auto border-b px-2.5 py-1.5 text-right font-medium text-muted-foreground'
   const cell = 'border-b px-2.5 py-1.5 text-right'
@@ -93,4 +111,32 @@
       </Table.Footer>
     </Table.Root>
   </div>
+
+  {#if quant && quantCounts}
+    <section class="flex max-w-3xl flex-col gap-2" data-testid="quant-channels" aria-labelledby="quant-channels-title">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="quant-channels-title" class="text-[13px] font-semibold">Reporter channels</h2>
+        {#if changed}
+          <Button variant="outline" size="sm" class="h-7 px-2.5 text-xs" onclick={() => view.resetChannels()}>Back to the search’s channels</Button>
+        {/if}
+      </div>
+      <p class="text-xs text-muted-foreground" data-testid="quant-summary">
+        {formatCount(quant.quantified)} target PSMs within the search’s cutoffs are quantified{#if quantCounts.lowPurity > 0}; {formatCount(
+            quantCounts.lowPurity,
+          )} have a precursor purity below {quant.minPurity}{/if}{#if quantCounts.noSignal > 0}; {formatCount(quantCounts.noSignal)} have no reporter
+          ion signal{/if}. {quant.plexes.length === 1 ? 'One plex' : `${quant.plexes.length} plexes (${quant.plexes.map((p) => p.label).join(', ')})`}{quant.normalized
+          ? `, normalized by the median of ${quant.plexes.length === 1 ? `${formatCount(quant.normalizedBy[0])} peptide PSMs` : 'their peptide PSMs'}`
+          : ', not normalized'}. The Peptides and Proteins tables and the protein panel show the roll-up; changes apply there at once.
+      </p>
+      <ChannelTable
+        channels={m.tables.psms.xl.reporterChannels}
+        id="result-channels"
+        design={view.channelEdit}
+        onField={(channel, field, value) => view.setChannelField(channel, field, value)}
+        onOption={(option, value) => view.setChannelOption(option, value)} />
+      {#if view.channelsError}
+        <p class="text-xs text-destructive" role="alert">{view.channelsError}</p>
+      {/if}
+    </section>
+  {/if}
 </div>

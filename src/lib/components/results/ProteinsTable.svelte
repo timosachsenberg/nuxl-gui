@@ -9,6 +9,7 @@
   import { proteinXlSites } from '$lib/results/protein'
   import type { LevelState, ResultsView } from '$lib/results/view.svelte'
   import { tableColumns, sampleIndex, type CellDef } from './cells'
+  import { quantCells } from './quant-cells'
   import DataTable from './DataTable.svelte'
   import Marker from './Marker.svelte'
 
@@ -21,6 +22,8 @@
   const xlSites = $derived(proteinXlSites(m))
 
   function cells(id: string): CellDef {
+    const quant = quantCells(m, 'proteins', id)
+    if (quant) return quant
     const s = sampleIndex(id)
     if (s >= 0) {
       const count = (p: number) => m.protein.perSample[p * nS + s]

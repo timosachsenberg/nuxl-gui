@@ -3,6 +3,7 @@
 // system's dialog, drag and drop, the example), never read by the page: the shim's `inspect_files`
 // gives their sizes and counts.
 
+import { hasChannelDesign, withChannelField, type ChannelDesign, type ChannelInput } from '../design/channels'
 import { resolveDesign, type DesignInput } from '../design/model'
 import type { DesignFields, DesignUpdate } from '../design/paste'
 import { errorText, exampleFiles, inspectFiles, type FileFacts, type InputFile } from '../desktop'
@@ -101,6 +102,12 @@ class SearchForm {
   )
   /** Percolator (`settings.rescore`). */
   rescore = $state(true)
+  /**
+   * The channel design of an isobaric quantification (the Quantification card): per channel its condition, replicate
+   * and whether it is a reference, by channel name. Kept when the method changes (a channel of the same name keeps its
+   * entry) and by Start over, as the settings are.
+   */
+  channelDesign = $state<ChannelDesign>({ channels: [] })
   /** The design table shows Tech. replicate, Fraction group and Sample. */
   advanced = $state(false)
   /** What adding, pasting or loading could not use. */
@@ -417,6 +424,28 @@ class SearchForm {
       }
     }
     return replaced
+  }
+
+  /** Sets a field of channel `channel` of the channel design (`undefined`, false: not entered). */
+  setChannelField<K extends 'condition' | 'replicate' | 'reference'>(channel: string, field: K, value: ChannelInput[K]) {
+    this.channelDesign = withChannelField(this.channelDesign, channel, field, value)
+  }
+
+  /** Sets an option of the roll-up (`undefined`: the default). */
+  setChannelOption(option: 'minPurity' | 'normalize', value: number | boolean | undefined) {
+    const next: ChannelDesign = { ...this.channelDesign }
+    if (value === undefined) delete next[option]
+    else (next as Record<string, unknown>)[option] = value
+    this.channelDesign = next
+  }
+
+  /**
+   * The channel design the search keeps (`OpenResult.channels`): that of the Quantification card, when the search
+   * quantifies and something was entered; else undefined.
+   */
+  searchChannelDesign(): ChannelDesign | undefined {
+    if (String(this.value('isobaric:type') ?? 'none') === 'none' || !hasChannelDesign(this.channelDesign)) return undefined
+    return $state.snapshot(this.channelDesign) as ChannelDesign
   }
 
   setField<K extends keyof DesignFields>(id: string, field: K, value: DesignFields[K]) {

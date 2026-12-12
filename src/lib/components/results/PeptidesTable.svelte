@@ -11,6 +11,7 @@
   import { peptideSite } from '$lib/results/positions'
   import type { LevelState, ResultsView } from '$lib/results/view.svelte'
   import { adductTitle, tableColumns, sampleIndex, type CellDef } from './cells'
+  import { quantCells } from './quant-cells'
   import DataTable from './DataTable.svelte'
   import Marker from './Marker.svelte'
   import PositionCell from './PositionCell.svelte'
@@ -37,6 +38,8 @@
 
   function cells(id: string): CellDef {
     const counts = level.counts
+    const quant = quantCells(m, 'peptides', id)
+    if (quant) return quant
     const s = sampleIndex(id)
     if (s >= 0) {
       const count = (k: number) => counts.perSample[k * nS + s]
