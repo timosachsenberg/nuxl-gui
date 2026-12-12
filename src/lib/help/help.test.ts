@@ -15,6 +15,12 @@ describe('the help', () => {
     expect(quant?.text).toContain('variable TMT6plex (K)')
   })
 
+  it('says how the reporter ions are rolled up', () => {
+    const rollup = helpSections.flatMap((s) => s.items).find((i) => i.term === 'Reporter ions: roll-up')
+    expect(rollup?.text).toContain('median log2 intensity')
+    expect(rollup?.text).toContain('relative to the reference channels')
+  })
+
   it('opens at the section of what is on screen', () => {
     expect(helpSectionFor('search')).toBe('search')
     expect(helpSectionFor('history')).toBe('history')

@@ -60,9 +60,20 @@ export type PsmSpec = {
   peptideQValue?: number
   /** NuXL: the fragment_annotation; default '' */
   annotation?: string
+  /** Isobaric quantification: the reporter ion intensities, one per channel of `TablesSpec.reporterChannels`; default none (NaN) */
+  reporters?: number[]
+  /** Isobaric quantification: the precursor purity; default NaN (unknown) */
+  purity?: number
 }
 
-export type TablesSpec = { files: string[]; proteins: ProteinSpec[]; peptides: PeptideSpec[]; psms: PsmSpec[] }
+export type TablesSpec = {
+  files: string[]
+  proteins: ProteinSpec[]
+  peptides: PeptideSpec[]
+  psms: PsmSpec[]
+  /** Isobaric quantification: the reporter channels; default none */
+  reporterChannels?: string[]
+}
 
 /** Result tables of a hand-written spec, in the layout of the engine (PSMs in the order given). */
 export function makeTables(spec: TablesSpec): ResultTables {
@@ -117,6 +128,15 @@ export function makeTables(spec: TablesSpec): ResultTables {
     psm.xl.peptideQValue[i] = p.peptideQValue ?? NaN
     psm.xl.annotation[i] = p.annotation ?? ''
   })
+  const channels = spec.reporterChannels ?? []
+  if (channels.length > 0) {
+    psm.xl.reporterChannels = channels
+    psm.xl.reporterIntensity = new Float64Array(psms.length * channels.length).fill(NaN)
+    psms.forEach((p, i) => {
+      p.reporters?.forEach((v, c) => (psm.xl.reporterIntensity[i * channels.length + c] = v))
+      psm.xl.reporterPurity[i] = p.purity ?? NaN
+    })
+  }
 
   return {
     files: spec.files,

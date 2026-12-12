@@ -294,15 +294,30 @@ export function saveTextWithCompanion(
 export function curationStoreFor(searchId: string): { load(): Promise<string | null>; save(text: string): Promise<void> } | null {
   if (!isDesktop()) return null
   return {
-    async load() {
-      try {
-        return new TextDecoder('utf-8', { fatal: true }).decode(await readSearchFile(searchId, 'curation.json'))
-      } catch (e) {
-        if ((e as { notFound?: boolean })?.notFound) return null
-        throw new Error(errorText(e))
-      }
-    },
+    load: () => loadSearchText(searchId, 'curation.json'),
     save: (curation) => invoke('save_curation', { searchId, curation }),
+  }
+}
+
+/**
+ * Where the channel design of a result, as changed after the search, is kept: its search folder's `channels.json`
+ * (design/channels.ts; the shim's `save_channels`). Null outside the desktop app.
+ */
+export function channelsStoreFor(searchId: string): { load(): Promise<string | null>; save(text: string): Promise<void> } | null {
+  if (!isDesktop()) return null
+  return {
+    load: () => loadSearchText(searchId, 'channels.json'),
+    save: (channels) => invoke('save_channels', { searchId, channels }),
+  }
+}
+
+/** The text of a search's file `name`; null when there is none. */
+async function loadSearchText(searchId: string, name: string): Promise<string | null> {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(await readSearchFile(searchId, name))
+  } catch (e) {
+    if ((e as { notFound?: boolean })?.notFound) return null
+    throw new Error(errorText(e))
   }
 }
 

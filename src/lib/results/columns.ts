@@ -11,6 +11,7 @@ import { parseAccession, parseDescription } from './display'
 import { baseName, type Level, type PeptideCounts, type ResultModel } from './model'
 import { firstOccurrence, occurrences, peptideSite, positionText, proteinSites, psmSite, rangeSortKey, siteSortKey, siteText } from './positions'
 import { proteinXlSites } from './protein'
+import { quantOf } from './quant'
 import { reporterChannelOf, reporterId, reportersColumn } from './reporters'
 
 type Get<T> = (m: ResultModel, row: number, peptideCounts: PeptideCounts) => T
@@ -192,6 +193,10 @@ export function columnDef(m: ResultModel, level: Level, id: string): ColumnDef |
     const n = xl.reporterChannels.length
     return num(`Reporter ${channel}`, (m, i) => m.tables.psms.xl.reporterIntensity[i * n + c])
   }
+  if (level !== 'psms') {
+    const quant = quantColumnDef(m, level, id)
+    if (quant) return quant
+  }
   const match = level !== 'psms' ? /^sample:(\d+)$/.exec(id) : null
   const sample = match ? Number(match[1]) : -1
   if (sample < 0 || sample >= m.samples.length) return undefined
@@ -203,14 +208,39 @@ export function columnDef(m: ResultModel, level: Level, id: string): ColumnDef |
 }
 
 /**
+ * The roll-up of an isobaric quantification on the Peptides and Proteins levels (quant.ts): "reporter:<key>" the
+ * relative value of a channel of a plex, "reporterSum:<key>" its summed (normalized) intensity, "quantPsms" the
+ * quantified PSMs. Undefined for another id, or without quantification.
+ */
+function quantColumnDef(m: ResultModel, level: 'peptides' | 'proteins', id: string): ColumnDef | undefined {
+  const q = quantOf(m)
+  if (!q) return undefined
+  const rollup = (m: ResultModel) => (level === 'peptides' ? quantOf(m)!.peptide : quantOf(m)!.protein)
+  if (id === 'quantPsms') return num('Quantified PSMs', (m, k) => rollup(m).psms[k])
+  const sum = id.startsWith('reporterSum:')
+  const key = sum ? id.slice(12) : reporterChannelOf(id)
+  const col = key === null ? -1 : q.columns.findIndex((c) => c.key === key)
+  if (col < 0) return undefined
+  const n = q.columns.length
+  const { label, condition } = q.columns[col]
+  // "EGF 1 (127N)"; a channel without a condition is named by itself ("127N", with several plexes "127N · plex 1")
+  const header = condition === null ? label : `${label} (${q.channels[q.columns[col].channel].channel})`
+  return sum
+    ? num(`${header} intensity`, (m, k) => rollup(m).sum[k * n + col])
+    : num(header, (m, k) => rollup(m).relative[k * n + col])
+}
+
+/**
  * The ids of `columns` with "samples" replaced by "sample:0" ... "sample:<n - 1>", and "reporters" by the reporter
- * channels of the PSMs ("reporter:126", ...). Unknown ids throw.
+ * channels of the PSMs ("reporter:126", ...), on the Peptides and Proteins levels by the roll-up's relative values and
+ * intensities. Unknown ids throw.
  */
 export function expandColumns(m: ResultModel, level: Level, columns: string[]): string[] {
   const ids: string[] = []
   for (const id of columns) {
     if (id === 'samples' && level !== 'psms') for (let s = 0; s < m.samples.length; s++) ids.push(`sample:${s}`)
     else if (id === reportersColumn && level === 'psms') for (const c of m.tables.psms.xl.reporterChannels) ids.push(reporterId(c))
+    else if (id === reportersColumn) for (const c of quantOf(m)?.columns ?? []) ids.push(reporterId(c.key), `reporterSum:${c.key}`)
     else if (columnDef(m, level, id)) ids.push(id)
     else throw new Error(`Unknown column "${id}" of the ${level} table`)
   }

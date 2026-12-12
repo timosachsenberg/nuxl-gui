@@ -20,6 +20,7 @@
 // a folder in memory.
 
 import { strToU8, unzipSync } from 'fflate'
+import { sanitizeChannelDesign, type ChannelDesign } from '../design/channels'
 import type { DesignResolution } from '../design/model'
 import { countTargetPsms, readOptionsOf, readSearch, type ByteRange, type ReadOptions, type SearchFiles } from '../results/read'
 import type { ResultTables } from '../results/types'
@@ -56,6 +57,8 @@ export type SearchRecord = {
   /** The FASTA's file name. */
   database: string
   design: DesignResolution
+  /** The channel design of an isobaric quantification at the start of the search (`OpenResult.channels`); missing: none. */
+  channels?: ChannelDesign
   settings: {
     /** The parameters that differ from OpenNuXL's defaults. */
     parameters: Record<string, unknown>
@@ -214,6 +217,7 @@ export function endedRecordOf(search: EndedSearch, name: string, toolVersion: st
     files: search.design.rows.map((r) => r.fileName),
     database: s.database,
     design: search.design,
+    ...(search.channels ? { channels: search.channels } : {}),
     settings: {
       parameters: s.parameters,
       fixedMods: s.fixedMods,
@@ -290,10 +294,12 @@ export function parseRecord(text: string, kind: 'project' | 'search' = 'search')
 /** The result a record opens as (see `openStoredResult`); `outcome` is what the reader gave. */
 export function resultFromRecord(record: SearchRecord, outcome: OpenResult['outcome']): Omit<OpenResult, 'id' | 'createdAt'> {
   const s = record.settings
+  const channels = sanitizeChannelDesign(record.channels)
   return {
     stored: { name: record.name, appVersion: record.appVersion, moduleVersion: record.toolVersion },
     outcome,
     design: record.design,
+    ...(channels ? { channels } : {}),
     psmFdr: record.psmFdr,
     proteinFdr: record.proteinFdr,
     settings: {

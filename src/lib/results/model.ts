@@ -3,6 +3,7 @@
 // (protein, peptide or PSM index); no per-row objects. `filters.ts` filters and sorts such indices,
 // `csv.ts` writes them.
 
+import type { ChannelDesign } from '../design/channels'
 import type { DesignResolution, Sample } from '../design/model'
 import type { ResultTables } from '../results/types'
 import { markCovered } from './protein'
@@ -130,6 +131,8 @@ export type ResultModel = {
   curation: Uint8Array
   /** Per PSM row (only those with one): the user's note. Owned by the results view as `curation` is. */
   curationNotes: Map<number, string>
+  /** The channel design of an isobaric quantification (design/channels.ts; quant.ts rolls the reporter ions up by it); null: none entered. */
+  channels: ChannelDesign | null
 }
 
 /** Contaminants of the cRAP database carry this accession prefix. */
@@ -284,6 +287,8 @@ export function buildModel(
     rescored?: boolean
     curation?: Uint8Array
     curationNotes?: Map<number, string>
+    /** The channel design of an isobaric quantification (quant.ts); null or missing: none entered. */
+    channels?: ChannelDesign | null
   },
 ): ResultModel {
   const { showTechReplicates, psmFdr, proteinFdr } = opts
@@ -505,5 +510,6 @@ export function buildModel(
     columnSample,
     curation: opts.curation ?? new Uint8Array(t.psms.count),
     curationNotes: opts.curationNotes ?? new Map(),
+    channels: opts.channels ?? null,
   }
 }

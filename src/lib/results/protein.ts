@@ -222,6 +222,8 @@ export type CrossLinkedSite = {
   /** Of those PSMs, the ones the user accepted and rejected (`ResultModel.curation`). */
   accepted: number
   rejected: number
+  /** Those PSMs (rows of `tables.psms`), in row order: a peptide that occurs twice in the protein gives each site its PSMs. */
+  rows: number[]
 }
 
 /** A site as the panel names it: "K123". */
@@ -267,7 +269,7 @@ export function crossLinkedSites(m: ResultModel, p: number): CrossLinkedSite[] {
   const ps = m.tables.psms
   const sequence = m.tables.proteins.sequence[p]
   const { offsets, peptide: members, ref } = m.protein.members
-  const sites = new Map<number, { residue: string; psms: number; adducts: Map<string, number>; score: number; accepted: number; rejected: number }>()
+  const sites = new Map<number, { residue: string; psms: number; adducts: Map<string, number>; score: number; accepted: number; rejected: number; rows: number[] }>()
   for (let r = offsets[p]; r < offsets[p + 1]; r++) {
     const k = members[r]
     const rows = byPeptide.get(k)
@@ -280,10 +282,11 @@ export function crossLinkedSites(m: ResultModel, p: number): CrossLinkedSite[] {
       if (sequence.length > 0 && position >= sequence.length) continue
       let site = sites.get(position)
       if (!site) {
-        site = { residue: sequence[position] ?? pt.sequence[k][at] ?? '?', psms: 0, adducts: new Map(), score: NaN, accepted: 0, rejected: 0 }
+        site = { residue: sequence[position] ?? pt.sequence[k][at] ?? '?', psms: 0, adducts: new Map(), score: NaN, accepted: 0, rejected: 0, rows: [] }
         sites.set(position, site)
       }
       site.psms++
+      site.rows.push(i)
       if (m.curation[i] === ACCEPTED) site.accepted++
       else if (m.curation[i] === REJECTED) site.rejected++
       const score = ps.xl.siteScore[i]
@@ -303,6 +306,7 @@ export function crossLinkedSites(m: ResultModel, p: number): CrossLinkedSite[] {
       score: s.score,
       accepted: s.accepted,
       rejected: s.rejected,
+      rows: s.rows.sort((a, b) => a - b),
     }))
 }
 

@@ -56,6 +56,8 @@
   import FragmentLadder from './FragmentLadder.svelte'
   import IonTable from './IonTable.svelte'
   import PsmFeatures from './PsmFeatures.svelte'
+  import ReporterBars from './ReporterBars.svelte'
+  import { quantOf } from '$lib/results/quant'
   import SpectrumMirror, { type Bottom, type PlotGroup } from './SpectrumMirror.svelte'
   import {
     annotatedShare,
@@ -849,6 +851,11 @@
     <div class="min-w-[260px] flex-[1_1_420px] rounded-lg border bg-background px-3.5 py-3">
       <PsmFeatures model={m} {row} {fixedMods} matched={share} />
     </div>
+    {#if quantOf(m)}
+      <div class="min-w-[300px] flex-[1_1_360px] rounded-lg border bg-background px-3.5 py-3">
+        <ReporterBars model={m} {row} />
+      </div>
+    {/if}
   </div>
 </section>
 

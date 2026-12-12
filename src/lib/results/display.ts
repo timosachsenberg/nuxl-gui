@@ -110,6 +110,11 @@ export function formatIntensity(x: number): string {
   return x.toExponential(2).replace('e+', 'e')
 }
 
+/** A relative value of the reporter ion roll-up (1 is average): two decimals ("1.23"); NaN is "–". */
+export function formatRelative(x: number): string {
+  return x === x ? x.toFixed(2) : '–'
+}
+
 /**
  * A q-value in a cell: two significant digits, below 0.001 "< 0.001" (also 0: no decoy scored as high; the
  * digits below are NuXLFDR's tie-break of up to 1e-5 by score, not an error rate); NaN is "–".

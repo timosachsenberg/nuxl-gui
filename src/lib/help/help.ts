@@ -70,7 +70,7 @@ export const helpSections: HelpSection[] = [
         term: 'Quantification: isobaric labels',
         text:
           'For TMT or iTRAQ labelled samples: OpenNuXL reads the reporter ion intensities of each PSM\'s spectrum (of its MS3 spectrum for SPS-MS3 data), corrected for the isotopic impurities of the labels unless Isotope correction is off. ' +
-          'The PSM table shows one column per channel, also in its CSV export; they are not normalized, and peptides and proteins have none. The reporter ions are read whatever the modifications are, but the PSMs need the labels as fixed or variable modifications: the card shows how they are in the search and adds missing ones as fixed. Usually both are fixed (e.g. TMT6plex on K and the N-terminus); where a cross-link can occupy the lysine amine, the label on K is variable, and each labelled K counts against the variable modifications per peptide. ' +
+          'The PSM table shows one column per channel, also in its CSV export, as measured. Under Channels you can give each channel its condition, replicate and whether it is a reference (e.g. a pool); you can also do that after the search, in the results\' Samples tab. The reporter ions are read whatever the modifications are, but the PSMs need the labels as fixed or variable modifications: the card shows how they are in the search and adds missing ones as fixed. Usually both are fixed (e.g. TMT6plex on K and the N-terminus); where a cross-link can occupy the lysine amine, the label on K is variable, and each labelled K counts against the variable modifications per peptide. ' +
           'Example, RNA-NM with TMT 6/10/11-plex: protocol RNA-NM; fixed TMT6plex (N-term) (and Carbamidomethyl (C) if the cysteines are alkylated); variable TMT6plex (K) and Oxidation (M); Variable modifications per peptide 3.',
       },
     ],
@@ -85,6 +85,14 @@ export const helpSections: HelpSection[] = [
       { term: 'Protein row', text: 'Opens the protein panel beside the table (see Protein panel).' },
       { term: 'Peptide or PSM row', text: 'Opens the PSM view with the annotated spectrum (see PSM view).' },
       { term: 'Samples', text: 'Per sample of the design: its PSMs, cross-link PSMs, peptides and proteins.' },
+      {
+        term: 'Reporter ions: roll-up',
+        text:
+          'With isobaric labels, Peptides and Proteins get the reporter ions of their PSMs. Counted are the PSMs within the FDRs whose spectrum was quantified and whose precursor purity reaches the minimum (0.5 unless set in the channel table). ' +
+          'Each channel is normalized first: its median log2 intensity over the quantified peptide (not cross-link) PSMs of non-contaminant proteins is brought to the mean of the medians of its plex\' channels (switch it off in the channel table). ' +
+          'A peptide sums the normalized intensities of its PSMs per channel (a cross-link peptide with each adduct is a row of its own), a protein those of its peptides (cross-links not included, each peptide counted once), a cross-linked site in the protein panel those of the PSMs localized to it. ' +
+          'The tables show each sum relative to the reference channels (their mean), or to the mean of all channels without a reference; the sums are in the tooltip and in the CSV export. With several plexes (e.g. several samples of the design, each with its own channels) every plex has its own columns. The PSM view shows the PSM\'s relative intensities as bars, coloured by condition.',
+      },
       { term: 'QC', text: 'Score distributions of peptide and cross-link PSMs, the precursor mass errors and the PSMs per file.' },
       { term: 'Curation', text: 'Mark PSMs as accepted or rejected in the PSM view, with an optional note. The PSM table shows the mark in its Curation column (the note in its Note column, under Columns) and filters by it (Curated, Accepted, Rejected, Not curated); Mark shown accepts, rejects or unmarks every PSM the table shows (e.g. all PSMs of a cross-link after Open in PSM table), with Undo. The Peptides table counts the accepted (✓) and rejected (✗) PSMs of each peptide and filters by them (e.g. With an accepted PSM), and the protein panel\'s cross-linked sites count them too. The marks and notes are saved with the search and go with its project file.' },
       { term: 'Export menu', text: 'The current table as CSV or TSV, the curated PSMs as TSV (every marked or noted PSM, whatever the filters, with its mark and note), the design (design.tsv), the open spectrum as SVG, the whole search as a project file (.nuxl), each file\'s idXML (every PSM before the FDR filter) and the search\'s folder. Spectral library (DIA-NN TSV) makes a library of the target peptides and localized cross-links with their b and y ions, at FDRs you choose, for DIA-NN, with DIA-NN\'s declarations of the adducts.' },
@@ -96,6 +104,7 @@ export const helpSections: HelpSection[] = [
     items: [
       { term: 'Coverage', text: 'The strip and the sequence map show which residues peptides with PSMs cover, the modified residues and, in violet, the cross-linked residues.' },
       { term: 'Cross-linked sites', text: 'Under the map: each cross-linked residue with its adducts and their PSMs, and how many of them you accepted (✓) and rejected (✗).' },
+      { term: 'Reporter ions', text: 'With isobaric labels, under the cross-linked sites: the protein\'s and each site\'s intensities per channel, relative to the reference (see Reporter ions: roll-up).' },
       { term: 'On a 3D structure', text: 'ChimeraX script and PyMOL script save the sites as a script for these viewers. For a UniProt accession the script opens the AlphaFold DB model (the viewer downloads it from EBI, not this app); for any other protein, open a structure first, then run the script.' },
       { term: 'Peptides, PSMs', text: 'The protein\'s peptides (each opens to its PSMs) and its PSMs; Open in PSM table filters the PSMs tab by the protein.' },
     ],
@@ -106,6 +115,7 @@ export const helpSections: HelpSection[] = [
     items: [
       { term: 'Header', text: 'The peptide with its fragment ladder, whether it is a cross-link, its adduct and cross-linked residue, and its q-value.' },
       { term: 'Spectrum', text: 'The observed peaks with OpenNuXL\'s annotation on top, mirrored against the theoretical b/y ions of the linear peptide below. The toggles choose the ion types, charges, shifted ions and the other annotations.' },
+      { term: 'Reporter ions', text: 'With isobaric labels: the PSM\'s intensity in each channel relative to the reference, as bars coloured by condition (the dashed line is 1), and whether it counts for the roll-up (quantified, purity).' },
       { term: 'Mass errors', text: 'The fragment mass error of each annotated ion; the strip can be collapsed.' },
       { term: 'Measure, Label', text: 'Measure: click two peaks for their m/z difference (and what it may be). Label: click a peak to give it a text of your own. Both are part of Export spectrum (SVG).' },
       { term: 'Prev, Next', text: 'Step through the PSMs of the table below, which stays in sight.' },

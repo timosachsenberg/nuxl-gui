@@ -5,14 +5,17 @@
   // the label's modifications are the user's search settings. The card shows how each is in the search (fixed or
   // variable) and adds those in neither list as fixed, never a fixed copy of a variable one (a label on lysine is
   // variable where a cross-link can occupy the lysine). The reporter m/z tolerance and the intensity threshold are in
-  // the "All parameters" dialog (advanced).
+  // the "All parameters" dialog (advanced). With a method, the channel table says which sample each channel holds
+  // (ChannelTable; kept with the search, changeable in the results' Samples tab), for the roll-up to peptides,
+  // proteins and cross-linked sites.
   import { Button } from '$lib/components/ui/button'
   import * as Card from '$lib/components/ui/card'
   import { Label } from '$lib/components/ui/label'
   import { Switch } from '$lib/components/ui/switch'
   import { searchForm as form } from '$lib/search/form.svelte'
-  import { labelUses } from '$lib/settings/isobaric'
+  import { isobaricChannels, labelUses } from '$lib/settings/isobaric'
   import { choiceLabel } from '$lib/settings/labels'
+  import ChannelTable from './ChannelTable.svelte'
   import ChoiceSelect from './ChoiceSelect.svelte'
 
   const TYPE = 'isobaric:type'
@@ -26,6 +29,7 @@
   const uses = $derived(labelUses(type, fixed, variable))
   const present = $derived(uses.filter((u) => u.use !== 'missing'))
   const missing = $derived(uses.filter((u) => u.use === 'missing').map((u) => u.modification))
+  const channels = $derived(isobaricChannels(type))
 
   function addLabels() {
     form.setParam('modifications:fixed', [...fixed, ...missing])
@@ -46,7 +50,7 @@
             For TMT or iTRAQ labelled samples: the reporter ion intensities of each PSM, in the PSM table.
           {:else}
             The reporter ion intensities of each PSM (from the MS3 spectra for SPS-MS3 data), one column per channel in the
-            PSM table. They are not normalized.
+            PSM table, rolled up to peptides, proteins and cross-linked sites by the channels below.
           {/if}
         </p>
       </div>
@@ -67,6 +71,17 @@
         </div>
       {/if}
     </div>
+    {#if channels.length > 0}
+      <div class="flex flex-col gap-1.5 border-t pt-2.5 pb-2.5">
+        <span class="text-[13px] font-semibold">Channels</span>
+        <ChannelTable
+          {channels}
+          id="search-channels"
+          design={form.channelDesign}
+          onField={(channel, field, value) => form.setChannelField(channel, field, value)}
+          onOption={(option, value) => form.setChannelOption(option, value)} />
+      </div>
+    {/if}
     {#if uses.length > 0}
       <div class="flex flex-col gap-1.5 border-t pt-2.5 pb-1 text-xs" data-testid="isobaric-labels">
         {#if present.length > 0}
