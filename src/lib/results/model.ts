@@ -37,6 +37,10 @@ export type PeptideCounts = {
   perSample: Uint32Array
   /** Per peptide: the biological samples (Condition + Replicate) with at least one of those PSMs. */
   foundIn: Uint16Array
+  /** `count × fractions.length`: 1 where one of those PSMs comes from a file of that fraction (of any sample). */
+  inFraction: Uint8Array
+  /** Per peptide: the fractions (`ResultModel.fractions`) with at least one of those PSMs. */
+  foundInFractions: Uint16Array
 }
 
 export type ResultModel = {
@@ -68,6 +72,15 @@ export type ResultModel = {
   conditionColumns: ConditionColumns[]
   /** Per PSM row: its column in `samples`. */
   psmSample: Uint16Array
+  /**
+   * The fraction numbers entered in the design for the searched files, ascending and distinct; empty without any.
+   * A file without one has none here (the design groups it as fraction 1, `ResolvedRow.assumed.fraction`): it has
+   * no Fraction and counts in no fraction. Any: the PSM table has a Fraction column; more than one: the samples
+   * were fractionated, and the tables show the fractions.
+   */
+  fractions: number[]
+  /** Per PSM row: its file's fraction, as an index into `fractions`; `NO_FRACTION` for a file without one. */
+  psmFraction: Uint16Array
   /** The cross-link PSMs within `xlFdr` (any, the key figures count them); 0: a search without cross-links. */
   xlPsms: number
   /**
@@ -114,6 +127,10 @@ export type ResultModel = {
     contaminant: Uint8Array
     /** The biological samples (Condition + Replicate) with at least one PSM. */
     foundIn: Uint16Array
+    /** `count × fractions.length`: 1 where one of its peptides has a PSM from that fraction (of any sample). */
+    inFraction: Uint8Array
+    /** The fractions with at least one PSM (`inFraction` summed). */
+    foundInFractions: Uint16Array
     /**
      * The peptide references of each protein (also those without PSMs within `psmFdr`):
      * `peptide[offsets[p] .. offsets[p + 1]]` are its peptides and `ref` the matching indices into
@@ -216,25 +233,77 @@ function samplesFound(counts: Uint32Array, base: number, nS: number, columnSampl
  * only), in total, per column and as samples found.
  */
 function countPsms(
-  c: Pick<ResultModel, 'tables' | 'psmFdr' | 'xlFdr' | 'xlPeptideFdr' | 'psmSample' | 'columnSample'>,
+  c: Pick<ResultModel, 'tables' | 'psmFdr' | 'xlFdr' | 'xlPeptideFdr' | 'psmSample' | 'columnSample' | 'fractions' | 'psmFraction'>,
   limits: QLimits,
 ): PeptideCounts {
   const t = c.tables
-  const { psmSample, columnSample } = c
+  const { psmSample, columnSample, psmFraction } = c
   const nPep = t.peptides.count
   const nS = columnSample.length
+  const nF = c.fractions.length
   const psms = new Uint32Array(nPep)
   const perSample = new Uint32Array(nPep * nS)
+  const inFraction = new Uint8Array(nPep * nF)
   const { peptide } = t.psms
   for (let i = 0; i < t.psms.count; i++) {
     if (!psmPasses(c, i, limits)) continue
     const k = peptide[i]
     psms[k]++
     perSample[k * nS + psmSample[i]]++
+    if (psmFraction[i] !== NO_FRACTION) inFraction[k * nF + psmFraction[i]] = 1
   }
   const foundIn = new Uint16Array(nPep)
   for (let k = 0; k < nPep; k++) foundIn[k] = samplesFound(perSample, k * nS, nS, columnSample)
-  return { psms, perSample, foundIn }
+  return { psms, perSample, foundIn, inFraction, foundInFractions: fractionsFound(inFraction, nPep, nF) }
+}
+
+/** `ResultModel.psmFraction` of a PSM whose file has no fraction in the design. */
+export const NO_FRACTION = 0xffff
+
+/** The fraction number of PSM `i` (its file's, as entered in the design); NaN for a file without one. */
+export function psmFractionNumber(m: Pick<ResultModel, 'fractions' | 'psmFraction'>, i: number): number {
+  const f = m.psmFraction[i]
+  return f === NO_FRACTION ? NaN : m.fractions[f]
+}
+
+/** Per row of `inFraction` (`rows × nF`): its fractions with a PSM. */
+function fractionsFound(inFraction: Uint8Array, rows: number, nF: number): Uint16Array {
+  const found = new Uint16Array(rows)
+  for (let r = 0; r < rows; r++) {
+    let n = 0
+    for (let f = 0; f < nF; f++) n += inFraction[r * nF + f]
+    found[r] = n
+  }
+  return found
+}
+
+/**
+ * The fractions (`ResultModel.fractions` indices) set in row `row` of an `inFraction` array (a peptide's of
+ * `PeptideCounts`, a protein's of `ResultModel.protein`), as the fraction numbers, ascending.
+ */
+export function fractionsOf(m: Pick<ResultModel, 'fractions'>, inFraction: Uint8Array, row: number): number[] {
+  const nF = m.fractions.length
+  const out: number[] = []
+  for (let f = 0; f < nF; f++) if (inFraction[row * nF + f]) out.push(m.fractions[f])
+  return out
+}
+
+/** The tooltip of a "Fractions" cell: "Fractions 1–3, 5"; "No fraction" for none. */
+export function fractionsTitle(fractions: readonly number[]): string {
+  if (fractions.length === 0) return 'No fraction'
+  return `${fractions.length === 1 ? 'Fraction' : 'Fractions'} ${fractionRanges(fractions)}`
+}
+
+/** Fraction numbers as ranges: [1, 2, 3, 5] is "1–3, 5". */
+export function fractionRanges(fractions: readonly number[]): string {
+  const parts: string[] = []
+  for (let i = 0; i < fractions.length; i++) {
+    let j = i
+    while (j + 1 < fractions.length && fractions[j + 1] === fractions[j] + 1) j++
+    parts.push(j > i + 1 ? `${fractions[i]}–${fractions[j]}` : j === i + 1 ? `${fractions[i]}, ${fractions[j]}` : String(fractions[i]))
+    i = j
+  }
+  return parts.join(', ')
 }
 
 const countsCache = new WeakMap<ResultModel, Map<string, PeptideCounts>>()
@@ -329,6 +398,9 @@ export function buildModel(
   const fileColumn = new Uint16Array(nFiles)
   for (let i = 0; i < nFiles; i++) fileColumn[i] = columnOf.get(`${d.rows[i].sample}\0${d.rows[i].techReplicate}`)!
   const columnSample = Uint16Array.from(samples, (s) => s.designSample)
+  // the fractions as entered: a file without one is grouped as fraction 1 by the design, but is in none here
+  const fractions = [...new Set(d.rows.filter((r) => !r.assumed.fraction).map((r) => r.fraction))].sort((a, b) => a - b)
+  const fileFraction = Uint16Array.from(d.rows, (r) => (r.assumed.fraction ? NO_FRACTION : fractions.indexOf(r.fraction)))
 
   // the columns of each condition, by biological sample (samples are ordered by condition already)
   const byCondition = new Map<string | null, Map<number, number[]>>()
@@ -352,6 +424,9 @@ export function buildModel(
   // PSMs -> columns, and the peptides' counts and best q-values
   const psmSample = new Uint16Array(ps.count)
   for (let i = 0; i < ps.count; i++) psmSample[i] = fileColumn[ps.file[i]]
+  const psmFraction = new Uint16Array(ps.count)
+  for (let i = 0; i < ps.count; i++) psmFraction[i] = fileFraction[ps.file[i]]
+  const nF = fractions.length
   const nPep = pt.count
   const bestQ = new Float64Array(nPep).fill(NaN)
   for (let i = 0; i < ps.count; i++) {
@@ -368,9 +443,10 @@ export function buildModel(
     if (q === q && !(q >= best[k])) best[k] = q
   }
   // a PSM above the search's cutoff of its kind is no evidence
-  const atSearch = { tables: t, psmFdr, xlFdr, xlPeptideFdr, psmSample, columnSample }
+  const atSearch = { tables: t, psmFdr, xlFdr, xlPeptideFdr, psmSample, columnSample, fractions, psmFraction }
   const limits = { peptide: psmFdr, xl: xlFdr }
-  const { psms: pepPsms, perSample: pepPer, foundIn: pepFoundIn } = countPsms(atSearch, limits)
+  const pepCounts = countPsms(atSearch, limits)
+  const { psms: pepPsms, perSample: pepPer, foundIn: pepFoundIn, inFraction: pepInFraction } = pepCounts
   // the peptides' cross-link PSMs (a peptide's PSMs are normally all of its kind), adduct masses and nucleotides
   const pepXlPsms = new Uint32Array(nPep)
   const adductMass = new Float64Array(nPep).fill(NaN)
@@ -439,6 +515,7 @@ export function buildModel(
   const proXlPsms = new Uint32Array(nProt)
   const proPer = new Uint32Array(nProt * nS)
   const proFoundIn = new Uint16Array(nProt)
+  const proInFraction = new Uint8Array(nProt * nF)
   for (let p = 0; p < nProt; p++) {
     for (let m = memberOffsets[p]; m < memberOffsets[p + 1]; m++) {
       const k = memberPeptide[m]
@@ -447,6 +524,7 @@ export function buildModel(
       proPsms[p] += pepPsms[k]
       proXlPsms[p] += pepXlPsms[k]
       for (let s = 0; s < nS; s++) proPer[p * nS + s] += pepPer[k * nS + s]
+      for (let f = 0; f < nF; f++) proInFraction[p * nF + f] |= pepInFraction[k * nF + f]
       if (seenSequence[sequenceId[k]] !== p) {
         seenSequence[sequenceId[k]] = p
         proPeptides[p]++
@@ -479,6 +557,8 @@ export function buildModel(
     proteinFdr,
     conditionColumns,
     psmSample,
+    fractions,
+    psmFraction,
     xlPsms,
     peptide: {
       bestQ,
@@ -487,6 +567,8 @@ export function buildModel(
       psms: pepPsms,
       perSample: pepPer,
       foundIn: pepFoundIn,
+      inFraction: pepInFraction,
+      foundInFractions: pepCounts.foundInFractions,
       proteins: pepProteins,
       contaminant: pepContaminant,
       adductMass,
@@ -500,6 +582,8 @@ export function buildModel(
       perSample: proPer,
       contaminant: proContaminant,
       foundIn: proFoundIn,
+      inFraction: proInFraction,
+      foundInFractions: fractionsFound(proInFraction, nProt, nF),
       members,
     },
     columnSample,
