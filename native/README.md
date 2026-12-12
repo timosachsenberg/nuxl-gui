@@ -169,10 +169,11 @@ view shows), its score no longer between 0 and 1, and `NuXL:localization` counti
 none (only RNA-SDA's NHS does); OpenMS#10949: MS2 deisotoping no longer deletes real fragment ions; and OpenMS#10957:
 the larger fragment adducts of oligonucleotide adducts (`NuXL:oligo_fragment_adducts`, `U` in the RNA-UV presets;
 labels like `y5+UU+`, `b3+pUp-H2O+`, which `nuxl-theoretical.ts` computes). The current pin (develop
-`f6bf3c5`) adds OpenMS#11130 and #11132: OpenNuXL's isobaric quantification (`isobaric:type`,
+`21b76ee`) adds OpenMS#11130, #11132 and #11137: OpenNuXL's isobaric quantification (`isobaric:type`,
 `isobaric:isotope_correction`, `isobaric:reporter_mass_shift`, `isobaric:min_reporter_intensity`; the reporter ion
 intensities `isobaric_intensity_<channel>` and the purity `isobaric_purity` on every hit), which the search form's
-Quantification card sets and the PSM table shows. CI checks the commit out of OpenMS/OpenMS; it never builds from
+Quantification card sets and the PSM table shows; a reporter peak counts only for the channel it is closest to
+(TMT 32/35plex channels are closer together than the default `isobaric:reporter_mass_shift`). CI checks the commit out of OpenMS/OpenMS; it never builds from
 local state.
 
 ## Bundling OpenNuXL
