@@ -3,7 +3,8 @@
 // rows of a level are derived from these: the table cells, the sort order and the CSV all read the
 // same filter state (the same cutoffs: one for the peptide PSMs, one for the cross-links). Kept outside the view, so that it survives a visit to New search.
 
-import { curationStoreFor } from '../desktop'
+import { readChannels, withChannelField, writeChannels, type ChannelDesign, type ChannelInput } from '../design/channels'
+import { channelsStoreFor, curationStoreFor } from '../desktop'
 import { formatPercent, formatQ } from '../format/fdr'
 import type { PsmOptionState } from '../psm/psm'
 import type { PsmMarks } from '../psm/measure'
@@ -40,6 +41,9 @@ const defaultSort: Record<Level, SortState> = {
   peptides: { key: 'psms', dir: 'desc' },
   psms: { key: 'qValue', dir: 'asc' },
 }
+
+/** How long after a change of the channel design the roll-up follows (ms): typing a condition rebuilds once. */
+export const CHANNEL_DELAY = 400
 
 /** The sort keys of the curation columns: they read the marks and notes, which change in place. */
 const curationKeys = new Set(['curation', 'curationNote', 'acceptedPsms', 'rejectedPsms'])
@@ -212,6 +216,21 @@ export class ResultsView {
   /** The cross-link PSMs' peptide-level cutoff: the request's, else the runs' (`outcome.nuxl`), else 1 (none). */
   readonly xlPeptideFdr: number
 
+  /**
+   * The channel design of the isobaric quantification that the roll-up uses (quant.ts): the search's
+   * (`OpenResult.channels`), or the folder's `channels.json` once it was changed here. `channelEdit` is what the Samples
+   * tab shows while the user types; it becomes this a moment later (`CHANNEL_DELAY`), and is saved then.
+   */
+  channelDesign = $state.raw<ChannelDesign | null>(null)
+  channelEdit = $state.raw<ChannelDesign>({ channels: [] })
+  /** Why the channel design could not be read or saved, or null. */
+  channelsError = $state<string | null>(null)
+  readonly #channelsStore: CurationStore | null
+  #channelTimer: ReturnType<typeof setTimeout> | null = null
+  #channelsLoaded = false
+  #channelsSaving = false
+  #channelsDirty = false
+
   readonly model: ResultModel = $derived.by(() =>
     buildModel(this.result.outcome.tables, this.result.design, {
       showTechReplicates: this.showTechReplicates,
@@ -222,6 +241,7 @@ export class ResultsView {
       rescored: this.rescored,
       curation: this.curation,
       curationNotes: this.curationNotes,
+      channels: this.channelDesign,
     }),
   )
 
@@ -229,10 +249,13 @@ export class ResultsView {
   readonly peptides: LevelState
   readonly psms: LevelState
 
-  constructor(result: OpenResult, store: CurationStore | null = null) {
+  constructor(result: OpenResult, store: CurationStore | null = null, channelsStore: CurationStore | null = null) {
     this.result = result
     this.curation = new Uint8Array(result.outcome.tables.psms.count)
     this.#store = store
+    this.#channelsStore = channelsStore
+    this.channelDesign = result.channels ?? null
+    this.channelEdit = result.channels ?? { channels: [] }
     const summary = result.outcome.summary
     this.rescored =
       result.outcome.nuxl?.percolatorScores ?? (summary.files.length > 0 && summary.files.every((f) => f.percolator?.applied === true))
@@ -244,6 +267,79 @@ export class ResultsView {
     this.psms = new LevelState(this, 'psms')
     this.loaded = store ? this.#load(store) : Promise.resolve()
     if (!store) this.#loaded = true
+    this.channelsLoaded = channelsStore ? this.#loadChannels(channelsStore) : Promise.resolve()
+    if (!channelsStore) this.#channelsLoaded = true
+  }
+
+  /** Resolves when the folder's channel design has been read (at once without a store). */
+  readonly channelsLoaded: Promise<void>
+
+  async #loadChannels(store: CurationStore): Promise<void> {
+    try {
+      const text = await store.load()
+      // (what the user changed meanwhile wins)
+      if (text !== null && this.#channelTimer === null && !this.#channelsDirty) {
+        const design = readChannels(text)
+        this.channelDesign = design
+        this.channelEdit = design
+      }
+      this.#channelsLoaded = true
+      if (this.#channelsDirty) void this.#saveChannels()
+    } catch (e) {
+      // (not loaded: the changes of this session are not saved, so that they do not overwrite the file)
+      this.channelsError = `The channel design could not be read: ${String((e as Error)?.message ?? e)}`
+    }
+  }
+
+  /** Sets a field of a channel of the channel design (the Samples tab); the roll-up follows a moment later. */
+  setChannelField<K extends 'condition' | 'replicate' | 'reference'>(channel: string, field: K, value: ChannelInput[K]): void {
+    this.#editChannels(withChannelField(this.channelEdit, channel, field, value))
+  }
+
+  /** Sets an option of the roll-up (`undefined`: the default). */
+  setChannelOption(option: 'minPurity' | 'normalize', value: number | boolean | undefined): void {
+    const next: ChannelDesign = { ...this.channelEdit }
+    if (value === undefined) delete next[option]
+    else (next as Record<string, unknown>)[option] = value
+    this.#editChannels(next)
+  }
+
+  /** Back to the channel design the search started with (none: nothing entered). */
+  resetChannels(): void {
+    this.#editChannels(this.result.channels ?? { channels: [] })
+  }
+
+  #editChannels(next: ChannelDesign): void {
+    this.channelEdit = next
+    if (this.#channelTimer !== null) clearTimeout(this.#channelTimer)
+    this.#channelTimer = setTimeout(() => this.flushChannels(), CHANNEL_DELAY)
+  }
+
+  /** Applies the channel design being edited now (instead of a moment later) and saves it. */
+  flushChannels(): void {
+    if (this.#channelTimer !== null) clearTimeout(this.#channelTimer)
+    this.#channelTimer = null
+    if (this.channelDesign === this.channelEdit) return
+    this.channelDesign = this.channelEdit
+    void this.#saveChannels()
+  }
+
+  /** Writes the channel design; one write at a time, the last design last. */
+  async #saveChannels(): Promise<void> {
+    this.#channelsDirty = true
+    if (!this.#channelsStore || !this.#channelsLoaded || this.#channelsSaving) return
+    this.#channelsSaving = true
+    try {
+      while (this.#channelsDirty) {
+        this.#channelsDirty = false
+        await this.#channelsStore.save(writeChannels(this.channelDesign ?? { channels: [] }))
+      }
+      this.channelsError = null
+    } catch (e) {
+      this.channelsError = `The channel design could not be saved: ${String((e as Error)?.message ?? e)}`
+    } finally {
+      this.#channelsSaving = false
+    }
   }
 
   /** Resolves when the saved marks have been read (at once without a store). */
@@ -572,15 +668,19 @@ export function releaseResultsView(): void {
 }
 
 /** The view state of `result`: the same object while the same result stays open, a new one for another result. */
-export function resultsViewFor(result: OpenResult, store: CurationStore | null = curationStoreFor(result.id)): ResultsView {
+export function resultsViewFor(
+  result: OpenResult,
+  store: CurationStore | null = curationStoreFor(result.id),
+  channelsStore: CurationStore | null = channelsStoreFor(result.id),
+): ResultsView {
   if (cached?.view.result !== result) {
     cached?.destroy()
     let view: ResultsView | undefined
     const destroy = $effect.root(() => {
-      view = new ResultsView(result, store)
+      view = new ResultsView(result, store, channelsStore)
     })
     // (the server build of Svelte, which the unit tests run on, does not run effect roots)
-    cached = { view: view ?? new ResultsView(result, store), destroy }
+    cached = { view: view ?? new ResultsView(result, store, channelsStore), destroy }
   }
   return cached.view
 }

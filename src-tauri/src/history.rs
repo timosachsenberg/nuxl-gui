@@ -61,6 +61,10 @@ const PROTEINS: &str = "proteins.fasta";
 pub const CURATION: &str = "curation.json";
 /// The largest `curation.json` (a few hundred bytes per curated PSM).
 const MAX_CURATION: usize = 64 << 20;
+/// The channel design of an isobaric quantification as changed after the search (see [`save_channels`]).
+pub const CHANNELS: &str = "channels.json";
+/// The largest `channels.json` (a few dozen channels of a few dozen bytes).
+const MAX_CHANNELS: usize = 1 << 20;
 /// The lock file of a partial folder.
 pub const LOCK_FILE: &str = ".lock";
 /// A lock file younger than this is not taken for a stale one (its owner may not have locked it yet).
@@ -405,12 +409,7 @@ pub fn save_proteins(dir: &Path, id: &str, proteins_fasta: &str) -> Result<(), S
 /// its `curation.json`, replaced as a whole. It has to be a JSON object with the `schema` of that format (the page
 /// writes and reads what it holds) and at most [`MAX_CURATION`] bytes; the search has to have its record.
 pub fn save_curation(dir: &Path, id: &str, curation_json: &str) -> Result<(), String> {
-    let folder = existing_folder(dir, id)?;
-    if fs::symlink_metadata(folder.join(RECORD)).is_err() {
-        return Err(format!(
-            "The search {id} is not saved (it has no {RECORD})."
-        ));
-    }
+    let folder = saved_folder(dir, id)?;
     if curation_json.len() > MAX_CURATION {
         return Err(format!(
             "The curation is too large ({} bytes; at most {MAX_CURATION}).",
@@ -426,6 +425,43 @@ pub fn save_curation(dir: &Path, id: &str, curation_json: &str) -> Result<(), St
     }
     write_atomically(&folder.join(CURATION), curation_json.as_bytes())
         .map_err(|e| format!("{CURATION} cannot be written ({e})."))
+}
+
+/// The channel design of the isobaric quantification of the saved search `id`, as the Samples tab changes it after
+/// the search (`src/lib/design/channels.ts`): its `channels.json`, replaced as a whole. It has to be a JSON object with
+/// the `schema` of that format and a `design` with a `channels` array, at most [`MAX_CHANNELS`] bytes; the search has
+/// to have its record.
+pub fn save_channels(dir: &Path, id: &str, channels_json: &str) -> Result<(), String> {
+    let folder = saved_folder(dir, id)?;
+    if channels_json.len() > MAX_CHANNELS {
+        return Err(format!(
+            "The channel design is too large ({} bytes; at most {MAX_CHANNELS}).",
+            channels_json.len()
+        ));
+    }
+    let value: serde_json::Value = serde_json::from_str(channels_json)
+        .map_err(|e| format!("The channel design is not JSON ({e})."))?;
+    if !value.get("schema").is_some_and(serde_json::Value::is_u64)
+        || !value
+            .get("design")
+            .and_then(|d| d.get("channels"))
+            .is_some_and(serde_json::Value::is_array)
+    {
+        return Err("The channel design is not of the app's format.".to_string());
+    }
+    write_atomically(&folder.join(CHANNELS), channels_json.as_bytes())
+        .map_err(|e| format!("{CHANNELS} cannot be written ({e})."))
+}
+
+/// The folder of the saved search `id`: one with its record.
+fn saved_folder(dir: &Path, id: &str) -> Result<PathBuf, String> {
+    let folder = existing_folder(dir, id)?;
+    if fs::symlink_metadata(folder.join(RECORD)).is_err() {
+        return Err(format!(
+            "The search {id} is not saved (it has no {RECORD})."
+        ));
+    }
+    Ok(folder)
 }
 
 /// A name for a search: not empty, one line, not longer than [`MAX_NAME`] characters.

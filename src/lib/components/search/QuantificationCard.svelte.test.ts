@@ -24,6 +24,7 @@ afterEach(() => {
   form.choosePreset('nuxl-defaults')
   form.setParam('isobaric:type', 'none')
   form.setParam('isobaric:isotope_correction', 'true')
+  form.channelDesign = { channels: [] }
 })
 
 function show() {
@@ -88,5 +89,44 @@ describe('QuantificationCard', () => {
     ;[...hint.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Add as fixed')!.click()
     flushSync()
     expect(form.value<string[]>('modifications:fixed')).toEqual(['TMT6plex (N-term)', 'TMT6plex (K)'])
+  })
+
+  it('the channel table: one row per channel; a condition, a pasted column and the options go into the form', () => {
+    expect(form.searchChannelDesign()).toBeUndefined()
+    form.setParam('isobaric:type', 'tmt6plex')
+    show()
+    const table = document.querySelector('[data-testid="channel-table"]')!
+    const rows = table.querySelectorAll('tbody tr')
+    expect([...rows].map((r) => r.querySelector('th')?.textContent)).toEqual(['126', '127', '128', '129', '130', '131'])
+    const condition = (i: number) => table.querySelector<HTMLInputElement>(`input[data-column="condition"][data-row="${i}"]`)!
+    condition(0).value = 'ctrl'
+    condition(0).dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    expect(form.channelDesign.channels).toEqual([{ channel: '126', condition: 'ctrl' }])
+    // a column pasted from a spreadsheet fills the cells below
+    const paste = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent
+    Object.defineProperty(paste, 'clipboardData', { value: { getData: () => 'EGF\nEGF\npool\n' } })
+    condition(1).dispatchEvent(paste)
+    flushSync()
+    expect(paste.defaultPrevented).toBe(true)
+    expect([...rows].map((r) => r.querySelector('td:last-child')?.textContent?.trim())).toEqual(['ctrl 1', 'EGF 1', 'EGF 2', 'pool 1', '130', '131'])
+    // the reference, the minimum purity
+    rows[3].querySelector<HTMLButtonElement>('button[role="checkbox"]')!.click()
+    const purity = document.getElementById('search-channels-purity') as HTMLInputElement
+    purity.value = '0.7'
+    purity.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    expect(form.searchChannelDesign()).toEqual({
+      channels: [
+        { channel: '126', condition: 'ctrl' },
+        { channel: '127', condition: 'EGF' },
+        { channel: '128', condition: 'EGF' },
+        { channel: '129', condition: 'pool', reference: true },
+      ],
+      minPurity: 0.7,
+    })
+    // without a method the search keeps none
+    form.setParam('isobaric:type', 'none')
+    expect(form.searchChannelDesign()).toBeUndefined()
   })
 })

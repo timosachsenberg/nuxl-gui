@@ -2,6 +2,7 @@
 // it: the form's values become the shim's search request (paths, OpenNuXL's parameters by the names the
 // shim lets through, Percolator, the threads and the search's FDRs).
 
+import type { ChannelDesign } from '../design/channels'
 import type { SearchRequest } from '../desktop'
 import { navigate } from '../route.svelte'
 import { unknownModifications } from '../settings/modifications'
@@ -156,8 +157,10 @@ export async function startSearch(): Promise<void> {
   if (!searchPlan.canStart || !request || !form.database) return
   const values = $state.snapshot(form.values) as Record<string, unknown>
   const { peptideFdr, xlFdr, xlPeptideFdr } = request.settings
+  const channels = form.searchChannelDesign()
   const id = await runSearch(request, {
     design: $state.snapshot(form.design),
+    ...(channels ? { channels } : {}),
     // (OpenNuXL has no protein FDR: every protein of the PSMs within their FDRs counts)
     psmFdr: peptideFdr,
     proteinFdr: 1,
@@ -198,6 +201,7 @@ export function canSearchAgain(result: { design: { rows: { fileName: string }[] 
  */
 export function searchAgain(
   result: {
+    channels?: ChannelDesign
     settings: {
       presetId?: string
       parameters: Record<string, unknown>
@@ -220,5 +224,6 @@ export function searchAgain(
   form.overrides = copyValues({ ...s.parameters, ...fdrs, pooledFdr: s.pooledFdr === true, ...changes })
   form.rescore = s.rescore
   form.contaminants = s.contaminants
+  if (result.channels) form.channelDesign = structuredClone(result.channels)
   navigate({ view: 'search' })
 }

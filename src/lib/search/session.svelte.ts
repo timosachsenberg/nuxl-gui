@@ -3,6 +3,7 @@
 // other views) while the user looks elsewhere. The search runs OpenNuXL through the shim (desktop.ts), once
 // per input file; when it is done, its folder is read into the result types (results/read.ts).
 
+import type { ChannelDesign } from '../design/channels'
 import type { DesignResolution } from '../design/model'
 import {
   cancelSearch as cancelInShim,
@@ -31,6 +32,11 @@ export type OpenResult = {
   createdAt: string
   outcome: SearchOutcome
   design: DesignResolution
+  /**
+   * The channel design of an isobaric quantification as New search had it (design/channels.ts); missing: none (also
+   * for a search without one). The Samples tab changes it after the search (the folder's `channels.json`).
+   */
+  channels?: ChannelDesign
   /**
    * The search's cutoffs (q-values): `psmFdr` is that of the peptide PSMs (`settings.peptideFdr`); `proteinFdr` is 1,
    * as OpenNuXL has no protein FDR. The cross-link PSMs' is `settings.xlFdr`.

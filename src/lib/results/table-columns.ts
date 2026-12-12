@@ -6,6 +6,7 @@ import { formatPercent, formatQ } from '../format/fdr'
 import { columnDef } from './columns'
 import { parseDescription, sampleHeader } from './display'
 import type { Level, ResultModel } from './model'
+import { quantColumnId, quantOf } from './quant'
 import { reporterChannelOf, reporterId, reportersColumn } from './reporters'
 
 export type ColumnSpec = {
@@ -70,6 +71,33 @@ function reporterSpecs(m: ResultModel): ColumnSpec[] {
 }
 
 /**
+ * The roll-up of an isobaric quantification on the Peptides and Proteins tables (quant.ts): the quantified PSMs, and per
+ * channel of each plex the relative value (1 is average; to the reference channels where there are any); the CSV also
+ * writes the summed intensities.
+ */
+function quantSpecs(m: ResultModel, level: 'peptides' | 'proteins'): ColumnSpec[] {
+  const q = quantOf(m)
+  if (!q) return []
+  const what = level === 'proteins' ? 'its peptides without cross-link (the protein’s amount)' : 'its PSMs'
+  const how = q.normalized ? 'median-normalized reporter ion intensities' : 'reporter ion intensities (not normalized)'
+  const base = q.channels.some((c) => c.reference) ? 'the reference channels of the plex' : 'the mean of the plex’s channels'
+  const counted = `PSMs within the search’s cutoffs with a reporter signal and a precursor purity of at least ${q.minPurity}`
+  return [
+    col('quantPsms', 'Quant. PSMs', 96, 'right', { optional: 'shown', title: `Quantified ${counted}` }),
+    ...q.columns.map((c) => {
+      // the plex is the group's: the header is the channel's sample ("EGF 1"), the full label in its aria label
+      const header = q.channels[c.channel].label
+      return col(quantColumnId(c), header, Math.max(76, Math.ceil(24 + 7.5 * header.length)), 'right', {
+        group: q.plexes.length > 1 ? `Reporter ions · ${q.plexes[c.plex].label}` : 'Reporter ions',
+        csv: [quantColumnId(c), `reporterSum:${c.key}`],
+        title: `Channel ${q.channels[c.channel].channel}${c.reference ? ' (reference)' : ''}: the summed ${how} of ${what}, relative to ${base} (1 is average). Counts the quantified ${counted}. The CSV also writes the sums.`,
+        ariaLabel: `Reporter ${c.label}`,
+      })
+    }),
+  ]
+}
+
+/**
  * The "Fractions" column of the Proteins and Peptides tables, when fractions were entered in the design: in how many
  * fractions the row has a PSM, of any sample. Shown when the samples were fractionated (more than one fraction
  * number), else hidden until shown.
@@ -106,6 +134,7 @@ export function columnSpecs(m: ResultModel, level: Level): ColumnSpec[] {
       ...sampleSpecs(m).map((s) => ({ ...s, title: `${s.title}. ${atSearch}` })),
       col('foundIn', 'Found in', 84, 'left', { title: foundTitle }),
       ...fractionSpecs(m, `${atSearch}.`),
+      ...quantSpecs(m, 'proteins'),
       col('score', columnDef(m, 'proteins', 'score')!.header, 170, 'right', { optional: 'hidden' }),
       col('length', 'Length', 70, 'right', { optional: 'hidden', title: 'Residues' }),
     ]
@@ -121,6 +150,7 @@ export function columnSpecs(m: ResultModel, level: Level): ColumnSpec[] {
       ...sampleSpecs(m),
       col('foundIn', 'Found in', 84, 'left', { title: foundTitle }),
       ...fractionSpecs(m, 'Counts the PSMs that pass the Best PSM q-value filter.'),
+      ...quantSpecs(m, 'peptides'),
       col('bestQ', 'Best PSM q-value', 148, 'right'),
       col('curation', 'Curation', 96, 'left', {
         sortKey: 'acceptedPsms',

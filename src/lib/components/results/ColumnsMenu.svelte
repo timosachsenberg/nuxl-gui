@@ -29,7 +29,7 @@
       {#if hasReporters}
         <DropdownMenu.CheckboxItem
           checked={!level.hidden.includes(reportersColumn)}
-          onCheckedChange={(on) => level.toggleColumn(reportersColumn, on)}>Reporter ion intensities</DropdownMenu.CheckboxItem>
+          onCheckedChange={(on) => level.toggleColumn(reportersColumn, on)}>{level.level === 'psms' ? 'Reporter ion intensities' : 'Reporter ions (relative)'}</DropdownMenu.CheckboxItem>
       {/if}
       {#each optional as s (s.id)}
         <DropdownMenu.CheckboxItem checked={!level.hidden.includes(s.id)} onCheckedChange={(on) => level.toggleColumn(s.id, on)}

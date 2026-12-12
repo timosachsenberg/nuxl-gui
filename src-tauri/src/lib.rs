@@ -36,7 +36,9 @@
 //!   entry by entry: `project`; events `project://progress` `{ searchId, written, total }`),
 //!   `open_project_file()` (the open dialog, then the bytes of the file chosen; empty if
 //!   cancelled), `history_import(body)` (the entries of a project in a fresh folder -> the new id) and
-//!   `save_curation(searchId, curation)` (the user's marks of the PSMs: the folder's `curation.json`). At
+//!   `save_curation(searchId, curation)` (the user's marks of the PSMs: the folder's `curation.json`) and
+//!   `save_channels(searchId, channels)` (the channel design of an isobaric quantification as changed after the
+//!   search: the folder's `channels.json`). At
 //!   startup the partial folders of interrupted searches are swept (`history::sweep_in`).
 //! - where the searches are (`location`): `searches_location()` -> `{ folder, isDefault, defaultFolder }` (where new
 //!   searches and opened projects go), `choose_searches_folder()` (the system's folder dialog, then the folder chosen
@@ -488,6 +490,14 @@ async fn save_curation(app: AppHandle, search_id: String, curation: String) -> R
 }
 
 #[tauri::command]
+async fn save_channels(app: AppHandle, search_id: String, channels: String) -> Result<(), String> {
+    on_search(&app, &search_id.clone(), move |dir| {
+        history::save_channels(&dir, &search_id, &channels)
+    })
+    .await
+}
+
+#[tauri::command]
 async fn history_rename(app: AppHandle, search_id: String, name: String) -> Result<(), String> {
     on_search(&app, &search_id.clone(), move |dir| {
         history::rename(&dir, &search_id, &name)
@@ -882,6 +892,7 @@ pub fn run() {
             history_files,
             history_import,
             save_curation,
+            save_channels,
             open_project_file,
             save_project_file,
             answer_close,

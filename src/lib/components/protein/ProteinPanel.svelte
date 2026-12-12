@@ -22,6 +22,7 @@
   import CoverageStrip from './CoverageStrip.svelte'
   import ProteinPeptides from './ProteinPeptides.svelte'
   import ProteinPsms from './ProteinPsms.svelte'
+  import ProteinQuant from './ProteinQuant.svelte'
 
   let {
     view,
@@ -182,6 +183,7 @@
                     >{/if})</span></span
               >{#if i < detail.xlSites.length - 1}{', '}{/if}{/each}
           </p>
+          <ProteinQuant model={m} {protein} sites={detail.xlSites} />
           <div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs" data-testid="structure-export">
             <span class="text-muted-foreground">On a 3D structure:</span>
             {#each ['chimerax', 'pymol'] as const as viewer (viewer)}
@@ -196,6 +198,9 @@
           <p class="mt-3 text-xs text-muted-foreground" data-testid="xl-site-list">
             None of the cross-link PSMs of this protein is localized, so there are no cross-linked sites to mark.
           </p>
+          <ProteinQuant model={m} {protein} sites={[]} />
+        {:else}
+          <ProteinQuant model={m} {protein} sites={[]} />
         {/if}
       {/if}
     </Tabs.Content>
