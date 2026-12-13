@@ -6,6 +6,7 @@ import { formatPercent, formatQ } from '../format/fdr'
 import { columnDef } from './columns'
 import { parseDescription, sampleHeader } from './display'
 import type { Level, ResultModel } from './model'
+import { lfqColumn, lfqColumnOf, lfqId, lfqOf } from './lfq'
 import { quantColumnId, quantOf } from './quant'
 import { reporterChannelOf, reporterId, reportersColumn } from './reporters'
 
@@ -98,6 +99,36 @@ function quantSpecs(m: ResultModel, level: 'peptides' | 'proteins'): ColumnSpec[
 }
 
 /**
+ * The roll-up of a label-free quantification on the Peptides and Proteins tables (lfq.ts): the quantified precursor
+ * ions, and per sample column the normalized MS1 intensity.
+ */
+function lfqSpecs(m: ResultModel, level: 'peptides' | 'proteins'): ColumnSpec[] {
+  const q = lfqOf(m)
+  if (!q) return []
+  const what =
+    level === 'proteins'
+      ? 'the summed intensities of its peptides without cross-link (each once: the protein’s amount)'
+      : 'the summed intensities of its precursor ions (charges)'
+  const ions = 'precursor ions (peptide, charge and file) of PSMs within the search’s cutoffs that OpenNuXL quantified in the MS1 spectra'
+  const norm =
+    q.normalizedBy > 0 && m.samples.length > 1
+      ? 'median-normalized on the peptides without cross-link and contaminant'
+      : 'not normalized'
+  const fractions = m.fractions.length > 1 ? ' A sample’s fractions are summed.' : ''
+  return [
+    col('lfqIons', 'Quant. ions', 96, 'right', { optional: 'shown', title: `Quantified ${ions}` }),
+    ...m.samples.map((s) => {
+      const header = sampleHeader(s)
+      return col(lfqId(s.index), header, Math.max(84, Math.ceil(24 + 7.5 * header.length)), 'right', {
+        group: s.condition ? `MS1 intensity · ${s.condition}` : 'MS1 intensity',
+        title: `${s.label}: MS1 intensity (label-free), ${what}; ${norm}.${fractions} “–”: no quantified precursor ion in this sample.`,
+        ariaLabel: `MS1 intensity ${s.label}`,
+      })
+    }),
+  ]
+}
+
+/**
  * The "Fractions" column of the Proteins and Peptides tables, when fractions were entered in the design: in how many
  * fractions the row has a PSM, of any sample. Shown when the samples were fractionated (more than one fraction
  * number), else hidden until shown.
@@ -135,6 +166,7 @@ export function columnSpecs(m: ResultModel, level: Level): ColumnSpec[] {
       col('foundIn', 'Found in', 84, 'left', { title: foundTitle }),
       ...fractionSpecs(m, `${atSearch}.`),
       ...quantSpecs(m, 'proteins'),
+      ...lfqSpecs(m, 'proteins'),
       col('score', columnDef(m, 'proteins', 'score')!.header, 170, 'right', { optional: 'hidden' }),
       col('length', 'Length', 70, 'right', { optional: 'hidden', title: 'Residues' }),
     ]
@@ -151,6 +183,7 @@ export function columnSpecs(m: ResultModel, level: Level): ColumnSpec[] {
       col('foundIn', 'Found in', 84, 'left', { title: foundTitle }),
       ...fractionSpecs(m, 'Counts the PSMs that pass the Best PSM q-value filter.'),
       ...quantSpecs(m, 'peptides'),
+      ...lfqSpecs(m, 'peptides'),
       col('bestQ', 'Best PSM q-value', 148, 'right'),
       col('curation', 'Curation', 96, 'left', {
         sortKey: 'acceptedPsms',
@@ -188,6 +221,14 @@ export function columnSpecs(m: ResultModel, level: Level): ColumnSpec[] {
     ...(m.tables.psms.xl.reporterChannels.length > 0
       ? [col('reporterPurity', 'Purity', 70, 'right', { optional: 'hidden', title: 'Precursor purity of the spectrum: the share of the precursor in its isolation window (isobaric quantification)' })]
       : []),
+    ...(m.tables.psms.xl.lfq
+      ? [
+          col('lfqIntensity', 'MS1 intensity', 112, 'right', {
+            optional: 'shown',
+            title: 'MS1 intensity of the precursor ion: the feature OpenNuXL’s label-free quantification found for it in the MS1 spectra (not normalized). “–”: not quantified',
+          }),
+        ]
+      : []),
     col('curation', 'Curation', 96, 'left', { optional: 'shown', title: 'Your mark of the PSM: accepted or rejected (the PSM view, keys A and R)' }),
     col('note', 'Note', 180, 'left', { sortKey: 'curationNote', csv: ['curationNote'], optional: 'hidden', title: 'Your note on the PSM (the PSM view)' }),
     col('pep', 'PEP', 70, 'right', { optional: 'hidden', title: 'Posterior error probability (Percolator)' }),
@@ -216,11 +257,21 @@ export function defaultHidden(specs: ColumnSpec[], m: ResultModel): string[] {
   return hidden
 }
 
-/** The columns not hidden; "samples" in `hidden` stands for all per-sample columns, "reporters" for all reporter channels. */
+/**
+ * The columns not hidden; "samples" in `hidden` stands for all per-sample columns, "reporters" for all reporter
+ * channels, "lfq" for all per-sample MS1 intensities.
+ */
 export function visibleSpecs(specs: ColumnSpec[], hidden: readonly string[]): ColumnSpec[] {
   const noSamples = hidden.includes(samplesColumn)
   const noReporters = hidden.includes(reportersColumn)
-  return specs.filter((s) => !hidden.includes(s.id) && !(noSamples && isSample(s.id)) && !(noReporters && reporterChannelOf(s.id) !== null))
+  const noLfq = hidden.includes(lfqColumn)
+  return specs.filter(
+    (s) =>
+      !hidden.includes(s.id) &&
+      !(noSamples && isSample(s.id)) &&
+      !(noReporters && reporterChannelOf(s.id) !== null) &&
+      !(noLfq && lfqColumnOf(s.id) >= 0),
+  )
 }
 
 /** The `columns.ts` ids the CSV of these columns writes, in their order. */

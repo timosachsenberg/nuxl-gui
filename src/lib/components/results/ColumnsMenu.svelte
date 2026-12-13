@@ -4,6 +4,7 @@
   import { buttonVariants } from '$lib/components/ui/button'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
   import { displaySettings, type ModMode } from '$lib/format/settings.svelte'
+  import { lfqColumn } from '$lib/results/lfq'
   import { reportersColumn } from '$lib/results/reporters'
   import { samplesColumn } from '$lib/results/table-columns'
   import type { LevelState, ResultsView } from '$lib/results/view.svelte'
@@ -14,6 +15,7 @@
   const optional = $derived(level.specs.filter((s) => s.optional !== undefined))
   const hasSamples = $derived(level.specs.some((s) => s.id.startsWith('sample:')))
   const hasReporters = $derived(level.specs.some((s) => s.id.startsWith('reporter:')))
+  const hasLfq = $derived(level.specs.some((s) => s.id.startsWith('lfq:')))
 </script>
 
 <DropdownMenu.Root>
@@ -30,6 +32,10 @@
         <DropdownMenu.CheckboxItem
           checked={!level.hidden.includes(reportersColumn)}
           onCheckedChange={(on) => level.toggleColumn(reportersColumn, on)}>{level.level === 'psms' ? 'Reporter ion intensities' : 'Reporter ions (relative)'}</DropdownMenu.CheckboxItem>
+      {/if}
+      {#if hasLfq}
+        <DropdownMenu.CheckboxItem checked={!level.hidden.includes(lfqColumn)} onCheckedChange={(on) => level.toggleColumn(lfqColumn, on)}
+          >MS1 intensity per sample</DropdownMenu.CheckboxItem>
       {/if}
       {#each optional as s (s.id)}
         <DropdownMenu.CheckboxItem checked={!level.hidden.includes(s.id)} onCheckedChange={(on) => level.toggleColumn(s.id, on)}

@@ -232,6 +232,57 @@
   "min": 0
  },
  {
+  "name": "lfq:enabled",
+  "value": "false",
+  "type": "string",
+  "description": "Quantify the precursors of the identified spectra in the MS1 spectra of the input with FeatureFinderIdentification: one feature per precursor ion (the peptide with its modifications and nucleic acid adduct, and charge) around the retention times of its identifications. Each PSM mapped to its precursor's feature gets the feature's intensity as 'lfq_intensity', the precursor as 'lfq_precursor' (the same for adducts of one sum formula) and the feature's number in the run as 'lfq_feature' (PSMs with the same one share one measured intensity: count it once when summing). The intensities are neither normalized nor summarized, and identifications are not transferred between runs. Not for Bruker timsTOF input (.d).",
+  "tags": [],
+  "validStrings": [
+   "true",
+   "false"
+  ]
+ },
+ {
+  "name": "lfq:mz_window",
+  "value": 10,
+  "type": "double",
+  "description": "m/z window of the chromatogram extraction (ppm if 1 or greater, else Th).",
+  "tags": [
+   "advanced"
+  ],
+  "min": 0
+ },
+ {
+  "name": "lfq:peak_width",
+  "value": 60,
+  "type": "double",
+  "description": "Expected elution peak width in seconds (smoothing; also the retention time window of the extraction).",
+  "tags": [
+   "advanced"
+  ],
+  "min": 0
+ },
+ {
+  "name": "lfq:mapping_tolerance",
+  "value": 0,
+  "type": "double",
+  "description": "Retention time tolerance (plus/minus) for mapping identifications to features: seconds if 1 or greater, else a fraction of the feature's width.",
+  "tags": [
+   "advanced"
+  ],
+  "min": 0
+ },
+ {
+  "name": "lfq:n_isotopes",
+  "value": 2,
+  "type": "int",
+  "description": "Isotopes per precursor assay.",
+  "tags": [
+   "advanced"
+  ],
+  "min": 2
+ },
+ {
   "name": "NuXL:presets",
   "value": "none",
   "type": "string",

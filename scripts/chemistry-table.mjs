@@ -10,8 +10,9 @@
 // - modifications: share/OpenMS/CHEMISTRY/unimod.xml, as UnimodXMLHandler reads it: name (title) →
 //   [diff formula (<umod:delta> composition), specificities [site, position, neutral loss formulas]]
 //   (site: the residue, 'X' for 'N-term'/'C-term'; position: A anywhere, N/C any N-/C-term, PN/PC
-//   protein N-/C-term; the losses of <umod:NeutralLoss> with a composition). The mass deltas are in
-//   unimod.json (scripts/unimod-table.mjs).
+//   protein N-/C-term; a terminal site with position "Anywhere" is any N-/C-term; the losses of
+//   <umod:NeutralLoss> with a composition). Without the fragment-ion records the handler skips
+//   (FRAGMENT_ION_RECORDS). The mass deltas are in unimod.json (scripts/unimod-table.mjs).
 //
 // A formula is an object symbol → count ('(13)C' for an isotope).
 //
@@ -26,6 +27,12 @@ if (!openms) {
   process.exit(2)
 }
 const read = (path) => readFileSync(join(openms, path), 'utf8')
+
+/**
+ * The Unimod records UnimodXMLHandler skips (fragment_ion_record_ids): b-, c-, x- and z-type-ion, fragment ion series
+ * formed in the mass spectrometer, not modifications of the analyte.
+ */
+const FRAGMENT_ION_RECORDS = new Set([2132, 2141, 2142, 2143])
 
 // --- elements (ElementDB.cpp)
 const elementDB = read('src/openms/source/CHEMISTRY/ElementDB.cpp')
@@ -111,6 +118,7 @@ function composition(body) {
 const POSITIONS = { Anywhere: 'A', 'Any N-term': 'N', 'Any C-term': 'C', 'Protein N-term': 'PN', 'Protein C-term': 'PC' }
 const modifications = {}
 for (const mod of xml.matchAll(/<umod:mod\s([^>]*)>([\s\S]*?)<\/umod:mod>/g)) {
+  if (FRAGMENT_ION_RECORDS.has(Number(/\brecord_id="(\d+)"/.exec(mod[1])?.[1]))) continue
   const title = unescape(/\btitle="([^"]*)"/.exec(mod[1])?.[1] ?? '')
   if (!title) throw new Error(`no title: ${mod[1].slice(0, 120)}`)
   const delta = /<umod:delta\b[^>]*>([\s\S]*?)<\/umod:delta>|<umod:delta\b[^>]*\/>/.exec(mod[2])
@@ -118,7 +126,10 @@ for (const mod of xml.matchAll(/<umod:mod\s([^>]*)>([\s\S]*?)<\/umod:mod>/g)) {
   const specificities = []
   for (const spec of mod[2].matchAll(/<umod:specificity\s([^>]*?)(?:\/>|>([\s\S]*?)<\/umod:specificity>)/g)) {
     const site = /\bsite="([^"]*)"/.exec(spec[1])[1]
-    const position = POSITIONS[/\bposition="([^"]*)"/.exec(spec[1])[1]] ?? 'A' // unknown: anywhere (as the handler)
+    let position = POSITIONS[/\bposition="([^"]*)"/.exec(spec[1])[1]] ?? 'A' // unknown: anywhere (as the handler)
+    // a terminus is not "anywhere": a terminal site with position "Anywhere" is any N-/C-term (as the handler)
+    if (position === 'A' && site === 'N-term') position = 'N'
+    if (position === 'A' && site === 'C-term') position = 'C'
     const losses = []
     for (const loss of (spec[2] ?? '').matchAll(/<umod:NeutralLoss\b[^>]*?(?:\/>|>([\s\S]*?)<\/umod:NeutralLoss>)/g)) {
       const formula = composition(loss[1] ?? '')

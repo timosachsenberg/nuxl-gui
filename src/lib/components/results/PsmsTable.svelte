@@ -150,6 +150,8 @@
         return { cell: (i) => siteScoreText(xl.siteScore[i]), placeholder: (i) => xl.siteScore[i] !== xl.siteScore[i] }
       case 'fdrGroup':
         return { cell: (i) => fdrGroupLabel(xl.fdrGroup[i]), cellTitle: (i) => xl.fdrGroup[i] }
+      case 'lfqIntensity':
+        return { cell: (i) => formatIntensity(xl.lfqIntensity[i]), placeholder: (i) => xl.lfqIntensity[i] !== xl.lfqIntensity[i] }
       case 'reporterPurity':
         return { cell: (i) => fixed(xl.reporterPurity[i], 2), placeholder: (i) => xl.reporterPurity[i] !== xl.reporterPurity[i] }
       default: {

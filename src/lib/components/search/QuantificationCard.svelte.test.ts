@@ -25,6 +25,7 @@ afterEach(() => {
   form.setParam('isobaric:type', 'none')
   form.setParam('isobaric:isotope_correction', 'true')
   form.channelDesign = { channels: [] }
+  form.setParam('lfq:enabled', 'false')
 })
 
 function show() {
@@ -33,6 +34,17 @@ function show() {
 }
 
 describe('QuantificationCard', () => {
+  it('label-free: a switch for lfq:enabled, off by default', () => {
+    show()
+    const toggle = document.getElementById('lfq-enabled') as HTMLButtonElement
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(document.getElementById('lfq-hint')?.textContent).toContain('FeatureFinderIdentification')
+    toggle.click()
+    flushSync()
+    expect(form.value('lfq:enabled')).toBe('true')
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+  })
+
   it('without labels: no isotope correction and no hint', () => {
     show()
     expect(document.getElementById('isobaric-type')?.textContent?.trim()).toBe('none')

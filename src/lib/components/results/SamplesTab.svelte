@@ -7,6 +7,7 @@
   import ChannelTable from '$lib/components/search/ChannelTable.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Switch } from '$lib/components/ui/switch'
+  import { lfqOf } from '$lib/results/lfq'
   import { LOW_PURITY, NO_SIGNAL, quantOf } from '$lib/results/quant'
   import * as Table from '$lib/components/ui/table'
   import { formatCount } from '$lib/results/display'
@@ -33,6 +34,8 @@
   })
 
   const quant = $derived(quantOf(m))
+  const lfq = $derived(lfqOf(m))
+  const lfqNormalized = $derived(lfq !== null && m.samples.length > 1 && lfq.normalizedBy > 0)
   const quantCounts = $derived.by(() => {
     if (!quant) return null
     let lowPurity = 0
@@ -137,6 +140,24 @@
       {#if view.channelsError}
         <p class="text-xs text-destructive" role="alert">{view.channelsError}</p>
       {/if}
+    </section>
+  {/if}
+
+  {#if lfq}
+    <section class="flex max-w-3xl flex-col gap-2" data-testid="lfq-summary" aria-labelledby="lfq-title">
+      <h2 id="lfq-title" class="text-[13px] font-semibold">Label-free quantification</h2>
+      <p class="text-xs text-muted-foreground">
+        {formatCount(lfq.quantified)} target PSMs within the search’s cutoffs have an MS1 intensity (the feature of their precursor ion).
+        {#if lfqNormalized}
+          Each sample is normalized to the mean of the samples’ median log2 intensities of {formatCount(lfq.normalizedBy)} peptides without
+          cross-link and contaminant:
+          {#each m.samples as s, i (s.index)}<span class="whitespace-nowrap">{s.label} ×{lfq.factors[s.index].toFixed(2)}</span
+            >{#if i < m.samples.length - 1}{', '}{/if}{/each}.
+        {:else}
+          The intensities are not normalized{m.samples.length > 1 ? ' (no peptide without cross-link has one)' : ' (one sample)'}.
+        {/if}
+        The Peptides and Proteins tables and the protein panel show the MS1 intensity per sample.
+      </p>
     </section>
   {/if}
 </div>

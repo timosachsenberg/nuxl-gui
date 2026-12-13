@@ -5,7 +5,7 @@
   // in groups (scores first), under "All features".
   import { signedNumber } from '$lib/format/number'
   import { adductLabel } from '$lib/format/peptide'
-  import { formatCount, formatQValue, formatScore } from '$lib/results/display'
+  import { formatCount, formatIntensity, formatQValue, formatScore } from '$lib/results/display'
   import type { ResultModel } from '$lib/results/model'
   import { featureValue, modificationList } from '$lib/psm/psm'
   import { featureGroups } from './nuxl-psm'
@@ -107,6 +107,12 @@
     }
     if (xl.fdrGroup[row]) list.push({ name: 'FDR group', value: xl.fdrGroup[row] })
     list.push({ name: 'Precursor error', value: `${signedNumber(ps.precursorErrorPpm[row], 2)} ppm` })
+    if (xl.lfq)
+      list.push({
+        name: 'MS1 intensity',
+        value: formatIntensity(xl.lfqIntensity[row]),
+        title: 'The feature of the precursor ion in the MS1 spectra (label-free quantification, not normalized); “–”: not quantified',
+      })
     list.push({ name: 'Isotope error', value: String(ps.isotopeError[row]) })
     const missed = Number.isFinite(feature('missed_cleavages')) ? feature('missed_cleavages') : feature('enzInt')
     if (Number.isFinite(missed)) list.push({ name: 'Missed cleavages', value: String(missed) })

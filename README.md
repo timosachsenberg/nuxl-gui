@@ -170,6 +170,11 @@ The library has not been tried in DIA-NN yet; `docs/library-open-questions.md` l
   reference; Peptides, Proteins and the protein panel's cross-linked sites then show the median-normalized sums of
   their PSMs relative to the reference (Help: "Reporter ions: roll-up"). No statistics (fold changes, tests): do those
   in the downstream analysis. The labels have to be among the fixed modifications (the Quantification card offers to add them).
+- **Label-free quantification** (the Quantification card's switch) has OpenNuXL quantify the precursor of each PSM in
+  the MS1 spectra of its file (OpenMS' FeatureFinderIdentification; the adduct is part of the precursor). The PSM table
+  shows each PSM's MS1 intensity; Peptides, Proteins and the protein panel's cross-linked sites show the
+  median-normalized intensity per sample (Help: "MS1 intensity: roll-up"). No match between runs (a precursor is
+  quantified only in the files where it was identified), no statistics, and not for Bruker timsTOF data (`.d`).
 - **Large results.** The page reads a search's PSM rows into memory. How large a result opens, and how fast, is not
   measured yet for NuXL desktop (`e2e/large.spec.ts` measures it with `NUXL_LARGE_DIR`; see "Develop").
 - macOS: Apple silicon only; not signed with a Developer ID (see Install).

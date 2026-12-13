@@ -21,6 +21,14 @@ describe('the help', () => {
     expect(rollup?.text).toContain('relative to the reference channels')
   })
 
+  it('says how the MS1 intensities are rolled up', () => {
+    const items = helpSections.flatMap((s) => s.items)
+    expect(items.find((i) => i.term === 'Quantification: label-free')?.text).toContain('FeatureFinderIdentification')
+    const rollup = items.find((i) => i.term === 'MS1 intensity: roll-up')
+    expect(rollup?.text).toContain('median log2 intensity')
+    expect(rollup?.text).toContain('which a site with both counts once')
+  })
+
   it('opens at the section of what is on screen', () => {
     expect(helpSectionFor('search')).toBe('search')
     expect(helpSectionFor('history')).toBe('history')

@@ -101,4 +101,21 @@ export type CrossLinkColumns = {
   reporterIntensity: Float64Array
   /** The precursor purity of the spectrum (isobaric_purity, 0 to 1); NaN: unknown or not quantified */
   reporterPurity: Float64Array
+  /**
+   * Label-free quantification (OpenNuXL's lfq:enabled): whether the search quantified the precursors in the MS1 spectra
+   * (some PSM has 'lfq_intensity'; lfq.ts)
+   */
+  lfq: boolean
+  /**
+   * The MS1 intensity of the PSM's precursor (lfq_intensity): the area of the feature of its precursor ion in its run,
+   * the same for the PSMs of one precursor ion mapped to it, not normalized. NaN: not mapped to a feature
+   */
+  lfqIntensity: Float64Array
+  /**
+   * The feature of the intensity (lfq_feature: its number in the run): PSMs of a run with the same one share one measured
+   * intensity, also from different peptide rows (adducts of the same sum formula, e.g. U-H2O and C-NH3); a precursor ion
+   * can have several (e.g. in two FAIMS CV groups). -1: none (not quantified, or an older OpenNuXL; then a peptide row
+   * and charge stand for one)
+   */
+  lfqFeature: Int32Array
 }

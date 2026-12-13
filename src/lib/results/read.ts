@@ -34,6 +34,7 @@ import { readSpectrum, spectrumIndex, SpectrumError, type MzmlSpectrum, type Rea
 import { chunkRange, metadataOfTail, partOfParquet, readLeaf, startZstd, type ParquetFile } from './parquet'
 import type { FileMetaData } from 'hyparquet'
 import { passesPeptideQ, withinCutoffs } from './model'
+import { LFQ_FEATURE, LFQ_INTENSITY } from './lfq'
 import { REPORTER_PREFIX, REPORTER_PURITY, reporterChannels } from './reporters'
 import { isShortXL, pooledQValues, rankScores, type PooledHit, type XLGroups } from './pooled'
 import { parseOutputs, toSummary, type InputCounts, type NuxlSummary, type RunOutputs } from './summary'
@@ -598,6 +599,9 @@ export async function readSearch(files: SearchFiles, options: ReadOptions = {}):
     reporterChannels: channels,
     reporterIntensity: new Float64Array(count * nChannels).fill(NaN),
     reporterPurity: new Float64Array(count).fill(NaN),
+    lfq: parts.some((part) => part.id.hits.params.has(LFQ_INTENSITY)),
+    lfqIntensity: new Float64Array(count).fill(NaN),
+    lfqFeature: new Int32Array(count).fill(-1),
   }
 
   const peptideRow = new Map<string, number>()
@@ -654,6 +658,8 @@ export async function readSearch(files: SearchFiles, options: ReadOptions = {}):
     const ccs = num(P.ccs)
     const reporterColumns = channels.map((c) => (hits.params.has(REPORTER_PREFIX + c) ? num(REPORTER_PREFIX + c) : null))
     const purity = num(REPORTER_PURITY)
+    const lfqIntensity = num(LFQ_INTENSITY)
+    const lfqFeature = num(LFQ_FEATURE)
     const featureColumns = featureNames.map((f) => (hits.params.has(f) ? num(f) : null))
     // the custom modifications of the run: OpenNuXL's precursor adducts by id, with their masses
     const definitions = new Map<string, number>()
@@ -721,6 +727,8 @@ export async function readSearch(files: SearchFiles, options: ReadOptions = {}):
         if (column !== null) xl.reporterIntensity[i * nChannels + c] = column[h]
       }
       xl.reporterPurity[i] = purity[h]
+      xl.lfqIntensity[i] = lfqIntensity[h]
+      xl.lfqFeature[i] = lfqIntensity[h] > 0 && lfqFeature[h] >= 0 ? lfqFeature[h] : -1
 
       // its peptide, unique by the OpenMS string and the adduct
       const openms = hits.sequence[h]

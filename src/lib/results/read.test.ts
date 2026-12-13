@@ -300,6 +300,29 @@ describe('readSearch: Percolator, the precursor error, the FDR group', () => {
     expect((await readExample()).tables.psms.xl.reporterChannels).toEqual([])
   })
 
+  test('label-free quantification: the MS1 intensity of the PSMs mapped to a feature, NaN for the others', async () => {
+    // the cross-links' PSMs quantified, the second not; the peptides' file without the option's values
+    const lfq = (xls: string) =>
+      withParams(xls, (n) =>
+        n === 1
+          ? ''
+          : `\t\t\t\t<UserParam type="float" name="lfq_intensity" value="${1000 * (n + 1)}"/>\n` +
+            (n === 0
+              ? '\t\t\t\t<UserParam type="string" name="lfq_precursor" value="PEPTIDEK.(NuXL_adduct_C9H11N2O8P1)/2"/>\n' +
+                '\t\t\t\t<UserParam type="int" name="lfq_feature" value="7"/>\n'
+              : ''),
+      )
+    const r = await percolated(lfq)
+    const { xl } = r.tables.psms
+    expect(xl.lfq).toBe(true)
+    expect([xl.lfqIntensity[5], xl.lfqIntensity[6], xl.lfqIntensity[7]]).toEqual([1000, NaN, 3000])
+    expect(xl.lfqIntensity[0]).toBeNaN()
+    // the feature; -1 where there is none (an older OpenNuXL, or not quantified)
+    expect([xl.lfqFeature[5], xl.lfqFeature[6], xl.lfqFeature[7]]).toEqual([7, -1, -1])
+    expect(xl.lfqFeature[0]).toBe(-1)
+    expect((await readExample()).tables.psms.xl.lfq).toBe(false)
+  })
+
   test("Percolator's scores for only some PSMs: NuXL's score for all of them, one scale", async () => {
     const plain = await readExample()
     // the cross-links' file rescored, the peptides' not
