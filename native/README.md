@@ -168,13 +168,18 @@ with tied residues, `NuXL:localization_delta` and a secondary site (`NuXL:second
 view shows), its score no longer between 0 and 1, and `NuXL:localization` counting with every preset that prescribes
 none (only RNA-SDA's NHS does); OpenMS#10949: MS2 deisotoping no longer deletes real fragment ions; and OpenMS#10957:
 the larger fragment adducts of oligonucleotide adducts (`NuXL:oligo_fragment_adducts`, `U` in the RNA-UV presets;
-labels like `y5+UU+`, `b3+pUp-H2O+`, which `nuxl-theoretical.ts` computes). The current pin (develop
-`21b76ee`) adds OpenMS#11130, #11132 and #11137: OpenNuXL's isobaric quantification (`isobaric:type`,
+labels like `y5+UU+`, `b3+pUp-H2O+`, which `nuxl-theoretical.ts` computes). Develop `21b76ee` added OpenMS#11130,
+#11132 and #11137: OpenNuXL's isobaric quantification (`isobaric:type`,
 `isobaric:isotope_correction`, `isobaric:reporter_mass_shift`, `isobaric:min_reporter_intensity`; the reporter ion
 intensities `isobaric_intensity_<channel>` and the purity `isobaric_purity` on every hit), which the search form's
 Quantification card sets and the PSM table shows; a reporter peak counts only for the channel it is closest to
-(TMT 32/35plex channels are closer together than the default `isobaric:reporter_mass_shift`). CI checks the commit out of OpenMS/OpenMS; it never builds from
-local state.
+(TMT 32/35plex channels are closer together than the default `isobaric:reporter_mass_shift`). The current pin
+(develop `43f0b6b`) adds OpenMS#11207: OpenNuXL's label-free quantification (`lfq:enabled`, `lfq:mz_window`,
+`lfq:peak_width`, `lfq:mapping_tolerance`, `lfq:n_isotopes`; FeatureFinderIdentification on the MS1 spectra, with
+`lfq_intensity`, `lfq_precursor` and `lfq_feature` on the quantified hits), and OpenMS#11081: Unimod 17:02:2026
+(UnimodXMLHandler skips the b/c/x/z-type-ion records and reads a terminal site with position "Anywhere" as a terminal
+modification; `scripts/chemistry-table.mjs` and `scripts/unimod-table.mjs` do the same). CI checks the commit out of
+OpenMS/OpenMS; it never builds from local state.
 
 ## Bundling OpenNuXL
 
