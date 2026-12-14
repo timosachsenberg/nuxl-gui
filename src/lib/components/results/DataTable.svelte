@@ -25,13 +25,13 @@
     ariaLabel?: string
     /** Extra classes of the cells. */
     class?: string
-    /** A bar under the cell's value; null: none (no value). */
+    /** A bar beside the cell's value; null: none (no value). */
     bar?: (row: number) => CellBar | null
   }
 
   /**
-   * A bar under a cell's value (e.g. a quantity, scaled to the largest of its row): `fraction` of the cell's width, in
-   * `color`; `faint` for e.g. a reference channel.
+   * A vertical bar beside a cell's value (e.g. a quantity, scaled to the largest of its row): `fraction` of the cell's
+   * height, from a baseline the cells of a row share, in `color`; `faint` for e.g. a reference channel.
    */
   export type CellBar = { fraction: number; color: string; faint?: boolean }
 
@@ -125,7 +125,7 @@
         'overflow-hidden border-b px-2.5 text-ellipsis whitespace-nowrap',
         c.align === 'right' && 'text-right',
         separated[i] && 'border-l',
-        c.bar && 'relative pb-1.5',
+        c.bar && 'relative pl-6',
         c.class,
       ),
     ),
@@ -357,7 +357,7 @@
                     aria-hidden="true"
                     class="cell-bar"
                     class:faint={bar.faint}
-                    style:width="max(2px, calc((100% - 20px) * {bar.fraction}))"
+                    style:height="max(2px, calc((100% - 10px) * {bar.fraction}))"
                     style:background={bar.color}></span>
                 {/if}
               {/if}
@@ -400,13 +400,13 @@
   .secondary {
     color: var(--color-muted-foreground);
   }
-  /* a bar under the value: thin, from the cell's left padding, with rounded ends */
+  /* a bar beside the value: thin, at the cell's left, up from a baseline 5px above the row's bottom; rounded top */
   .cell-bar {
     position: absolute;
     left: 10px;
-    bottom: 4px;
-    height: 4px;
-    border-radius: 2px;
+    bottom: 5px;
+    width: 7px;
+    border-radius: 2px 2px 0 0;
   }
   .cell-bar.faint {
     opacity: 0.45;

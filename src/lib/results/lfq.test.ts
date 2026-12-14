@@ -3,7 +3,8 @@ import { input } from '../design/fixtures'
 import { resolveDesign } from '../design/model'
 import { columnDef, expandColumns } from './columns'
 import { lfqColumn, lfqColumnOf, lfqId, lfqOf, lfqRollupOf } from './lfq'
-import { buildModel } from './model'
+import { displaySettings } from '../format/settings.svelte'
+import { buildModel, peptideCounts } from './model'
 import { crossLinkedSites } from './protein'
 import { makeTables, type PsmSpec } from './synthetic'
 import { columnSpecs, visibleSpecs } from './table-columns'
@@ -211,5 +212,23 @@ describe('the label-free roll-up', () => {
     const psm = columnSpecs(m, 'psms').find((s) => s.id === 'lfqIntensity')!
     expect(psm.header).toBe('MS1 intensity')
     expect(columnDef(m, 'psms', 'lfqIntensity')!.header).toBe('MS1 intensity')
+  })
+
+  it('shows and sorts the raw intensities when the display setting asks for them', () => {
+    const m = fractioned()
+    const before = displaySettings.quantValues
+    try {
+      displaySettings.quantValues = 'raw'
+      const spec = columnSpecs(m, 'peptides').find((s) => s.id === lfqId(1))!
+      expect([spec.group, spec.sortKey]).toEqual(['Raw MS1 intensity · treated', 'lfqRaw:1'])
+      // peptide 0: 120 + 30 + 50 in control 1, 400 in treated 1, before the normalization
+      const raw = (s: number) => columnDef(m, 'peptides', `lfqRaw:${s}`)!.number!(m, 0, peptideCounts(m, NaN))
+      near([raw(0), raw(1)], [200, 400])
+      expect(columnDef(m, 'peptides', 'lfqRaw:0')!.header).toBe('control 1 raw MS1 intensity')
+      displaySettings.quantValues = 'relative'
+      expect(columnSpecs(m, 'peptides').find((s) => s.id === lfqId(1))!.sortKey).toBe(lfqId(1))
+    } finally {
+      displaySettings.quantValues = before
+    }
   })
 })

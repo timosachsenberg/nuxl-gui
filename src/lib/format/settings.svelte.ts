@@ -2,6 +2,12 @@
 
 export type ModMode = 'marked' | 'proforma'
 
+/**
+ * What the quantities of the Peptides and Proteins tables show: reporter ions relative to the reference (default; the
+ * MS1 intensities are then normalized), the normalized intensities, or the raw ones (before the normalization).
+ */
+export type QuantValues = 'relative' | 'normalized' | 'raw'
+
 const storageKey = 'nuxl.modMode'
 
 function read(): ModMode {
@@ -38,6 +44,19 @@ function readQuantBars(): boolean {
 
 let quantBars = $state<boolean>(readQuantBars())
 
+const quantValuesKey = 'nuxl.quantValues'
+
+function readQuantValues(): QuantValues {
+  try {
+    const v = localStorage.getItem(quantValuesKey)
+    return v === 'normalized' || v === 'raw' ? v : 'relative'
+  } catch {
+    return 'relative'
+  }
+}
+
+let quantValues = $state<QuantValues>(readQuantValues())
+
 export const displaySettings = {
   /** How peptides show their modifications: a marked residue (default) or ProForma text. */
   get modMode(): ModMode {
@@ -64,7 +83,7 @@ export const displaySettings = {
     }
   },
   /**
-   * The quantities of the Peptides and Proteins tables (reporter ions, MS1 intensities) have a bar under their value,
+   * The quantities of the Peptides and Proteins tables (reporter ions, MS1 intensities) have a bar beside their value,
    * scaled to the largest of the row (default); false: the numbers alone.
    */
   get quantBars(): boolean {
@@ -74,6 +93,18 @@ export const displaySettings = {
     quantBars = value
     try {
       localStorage.setItem(quantBarsKey, value ? 'shown' : 'hidden')
+    } catch {
+      // the setting then lasts until the page closes
+    }
+  },
+  /** What the quantities of the Peptides and Proteins tables show (QuantValues). */
+  get quantValues(): QuantValues {
+    return quantValues
+  },
+  set quantValues(value: QuantValues) {
+    quantValues = value
+    try {
+      localStorage.setItem(quantValuesKey, value)
     } catch {
       // the setting then lasts until the page closes
     }

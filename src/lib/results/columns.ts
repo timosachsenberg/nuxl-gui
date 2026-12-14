@@ -13,6 +13,7 @@ import { firstOccurrence, occurrences, peptideSite, positionText, proteinSites, 
 import { proteinXlSites } from './protein'
 import { lfqColumn, lfqColumnOf, lfqId, lfqOf } from './lfq'
 import { quantOf } from './quant'
+import { rawOf } from './quant-values'
 import { reporterChannelOf, reporterId, reportersColumn } from './reporters'
 
 type Get<T> = (m: ResultModel, row: number, peptideCounts: PeptideCounts) => T
@@ -219,8 +220,8 @@ export function columnDef(m: ResultModel, level: Level, id: string): ColumnDef |
 
 /**
  * The roll-up of an isobaric quantification on the Peptides and Proteins levels (quant.ts): "reporter:<key>" the
- * relative value of a channel of a plex, "reporterSum:<key>" its summed (normalized) intensity, "quantPsms" the
- * quantified PSMs. Undefined for another id, or without quantification.
+ * relative value of a channel of a plex, "reporterSum:<key>" its summed (normalized) intensity, "reporterRaw:<key>" the
+ * sum before the normalization (quant-values.ts), "quantPsms" the quantified PSMs. Undefined for another id, or without quantification.
  */
 function quantColumnDef(m: ResultModel, level: 'peptides' | 'proteins', id: string): ColumnDef | undefined {
   const q = quantOf(m)
@@ -228,13 +229,15 @@ function quantColumnDef(m: ResultModel, level: 'peptides' | 'proteins', id: stri
   const rollup = (m: ResultModel) => (level === 'peptides' ? quantOf(m)!.peptide : quantOf(m)!.protein)
   if (id === 'quantPsms') return num('Quantified PSMs', (m, k) => rollup(m).psms[k])
   const sum = id.startsWith('reporterSum:')
-  const key = sum ? id.slice(12) : reporterChannelOf(id)
+  const raw = id.startsWith('reporterRaw:')
+  const key = sum || raw ? id.slice(12) : reporterChannelOf(id)
   const col = key === null ? -1 : q.columns.findIndex((c) => c.key === key)
   if (col < 0) return undefined
   const n = q.columns.length
   const { label, condition } = q.columns[col]
   // "EGF 1 (127N)"; a channel without a condition is named by itself ("127N", with several plexes "127N · plex 1")
   const header = condition === null ? label : `${label} (${q.channels[q.columns[col].channel].channel})`
+  if (raw) return num(`${header} raw intensity`, (m, k) => rawOf(rollup(m).sum, quantOf(m)!.factors)[k * n + col])
   return sum
     ? num(`${header} intensity`, (m, k) => rollup(m).sum[k * n + col])
     : num(header, (m, k) => rollup(m).relative[k * n + col])
@@ -242,15 +245,18 @@ function quantColumnDef(m: ResultModel, level: 'peptides' | 'proteins', id: stri
 
 /**
  * The roll-up of a label-free quantification on the Peptides and Proteins levels (lfq.ts): "lfq:<s>" the normalized
- * MS1 intensity of sample column s, "lfqIons" the quantified precursor ions. Undefined for another id, or without one.
+ * MS1 intensity of sample column s, "lfqRaw:<s>" the one before the normalization (quant-values.ts), "lfqIons" the
+ * quantified precursor ions. Undefined for another id, or without one.
  */
 function lfqColumnDef(m: ResultModel, level: 'peptides' | 'proteins', id: string): ColumnDef | undefined {
   if (!lfqOf(m)) return undefined
   const rollup = (m: ResultModel) => (level === 'peptides' ? lfqOf(m)!.peptide : lfqOf(m)!.protein)
   if (id === 'lfqIons') return num('Quantified precursor ions', (m, k) => rollup(m).ions[k])
-  const s = lfqColumnOf(id)
+  const raw = id.startsWith('lfqRaw:')
+  const s = lfqColumnOf(raw ? `lfq:${id.slice(7)}` : id)
   if (s < 0 || s >= m.samples.length) return undefined
   const nS = m.samples.length
+  if (raw) return num(`${m.samples[s].label} raw MS1 intensity`, (m, k) => rawOf(rollup(m).intensity, lfqOf(m)!.factors)[k * nS + s])
   return num(`${m.samples[s].label} MS1 intensity`, (m, k) => rollup(m).intensity[k * nS + s])
 }
 

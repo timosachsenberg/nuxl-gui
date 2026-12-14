@@ -1,10 +1,10 @@
 <script lang="ts">
   // The column settings of a level: the optional columns, technical replicates, and how peptides
-  // show their modifications (marked residues or ProForma; a setting that persists), and whether the quantities of
-  // the Peptides and Proteins tables have bars (a setting that persists).
+  // show their modifications (marked residues or ProForma; a setting that persists), and what the quantities of the
+  // Peptides and Proteins tables show (relative, normalized or raw) and whether they have bars (settings that persist).
   import { buttonVariants } from '$lib/components/ui/button'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
-  import { displaySettings, type ModMode } from '$lib/format/settings.svelte'
+  import { displaySettings, type ModMode, type QuantValues } from '$lib/format/settings.svelte'
   import { lfqColumn } from '$lib/results/lfq'
   import { reportersColumn } from '$lib/results/reporters'
   import { samplesColumn } from '$lib/results/table-columns'
@@ -17,6 +17,8 @@
   const hasSamples = $derived(level.specs.some((s) => s.id.startsWith('sample:')))
   const hasReporters = $derived(level.specs.some((s) => s.id.startsWith('reporter:')))
   const hasLfq = $derived(level.specs.some((s) => s.id.startsWith('lfq:')))
+  /** What the quantities show; without reporter ions "relative" is the normalized MS1 intensities. */
+  const quantMode = $derived(!hasReporters && displaySettings.quantValues === 'relative' ? 'normalized' : displaySettings.quantValues)
 </script>
 
 <DropdownMenu.Root>
@@ -32,7 +34,7 @@
       {#if hasReporters}
         <DropdownMenu.CheckboxItem
           checked={!level.hidden.includes(reportersColumn)}
-          onCheckedChange={(on) => level.toggleColumn(reportersColumn, on)}>{level.level === 'psms' ? 'Reporter ion intensities' : 'Reporter ions (relative)'}</DropdownMenu.CheckboxItem>
+          onCheckedChange={(on) => level.toggleColumn(reportersColumn, on)}>{level.level === 'psms' ? 'Reporter ion intensities' : 'Reporter ions per channel'}</DropdownMenu.CheckboxItem>
       {/if}
       {#if hasLfq}
         <DropdownMenu.CheckboxItem checked={!level.hidden.includes(lfqColumn)} onCheckedChange={(on) => level.toggleColumn(lfqColumn, on)}
@@ -45,8 +47,18 @@
     </DropdownMenu.Group>
     {#if level.level !== 'psms' && (hasReporters || hasLfq)}
       <DropdownMenu.Separator />
-      <DropdownMenu.CheckboxItem checked={displaySettings.quantBars} onCheckedChange={(on) => (displaySettings.quantBars = on)}
-        >Bars under the quantities</DropdownMenu.CheckboxItem>
+      <DropdownMenu.Group>
+        <DropdownMenu.Label class="text-xs text-muted-foreground">Quantities</DropdownMenu.Label>
+        <DropdownMenu.RadioGroup value={quantMode} onValueChange={(v) => (displaySettings.quantValues = v as QuantValues)}>
+          {#if hasReporters}
+            <DropdownMenu.RadioItem value="relative">Relative to the reference</DropdownMenu.RadioItem>
+          {/if}
+          <DropdownMenu.RadioItem value="normalized">Normalized intensities</DropdownMenu.RadioItem>
+          <DropdownMenu.RadioItem value="raw">Raw intensities</DropdownMenu.RadioItem>
+        </DropdownMenu.RadioGroup>
+        <DropdownMenu.CheckboxItem checked={displaySettings.quantBars} onCheckedChange={(on) => (displaySettings.quantBars = on)}
+          >Bars per row</DropdownMenu.CheckboxItem>
+      </DropdownMenu.Group>
     {/if}
     {#if hasSamples && view.hasTechReplicates}
       <DropdownMenu.Separator />
