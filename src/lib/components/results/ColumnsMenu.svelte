@@ -58,6 +58,11 @@
         </DropdownMenu.RadioGroup>
         <DropdownMenu.CheckboxItem checked={displaySettings.quantBars} onCheckedChange={(on) => (displaySettings.quantBars = on)}
           >Bars per row</DropdownMenu.CheckboxItem>
+        <!-- without bars the numbers always show -->
+        <DropdownMenu.CheckboxItem
+          checked={displaySettings.quantNumbers || !displaySettings.quantBars}
+          disabled={!displaySettings.quantBars}
+          onCheckedChange={(on) => (displaySettings.quantNumbers = on)}>Numbers</DropdownMenu.CheckboxItem>
       </DropdownMenu.Group>
     {/if}
     {#if hasSamples && view.hasTechReplicates}

@@ -44,6 +44,18 @@ function readQuantBars(): boolean {
 
 let quantBars = $state<boolean>(readQuantBars())
 
+const quantNumbersKey = 'nuxl.quantNumbers'
+
+function readQuantNumbers(): boolean {
+  try {
+    return localStorage.getItem(quantNumbersKey) !== 'hidden'
+  } catch {
+    return true
+  }
+}
+
+let quantNumbers = $state<boolean>(readQuantNumbers())
+
 const quantValuesKey = 'nuxl.quantValues'
 
 function readQuantValues(): QuantValues {
@@ -96,6 +108,25 @@ export const displaySettings = {
     } catch {
       // the setting then lasts until the page closes
     }
+  },
+  /**
+   * The quantities of the Peptides and Proteins tables show their numbers (default); false: with bars, only the bars,
+   * in narrow columns side by side (the numbers stay in the tooltips). Without bars the numbers always show.
+   */
+  get quantNumbers(): boolean {
+    return quantNumbers
+  },
+  set quantNumbers(value: boolean) {
+    quantNumbers = value
+    try {
+      localStorage.setItem(quantNumbersKey, value ? 'shown' : 'hidden')
+    } catch {
+      // the setting then lasts until the page closes
+    }
+  },
+  /** The quantities show only their bars: bars on and numbers off. */
+  get quantBarsOnly(): boolean {
+    return quantBars && !quantNumbers
   },
   /** What the quantities of the Peptides and Proteins tables show (QuantValues). */
   get quantValues(): QuantValues {

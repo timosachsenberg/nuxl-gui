@@ -231,4 +231,19 @@ describe('the label-free roll-up', () => {
       displaySettings.quantValues = before
     }
   })
+
+  it('has narrow columns with a short group when it shows only the bars', () => {
+    const m = fractioned()
+    const before = [displaySettings.quantBars, displaySettings.quantNumbers]
+    try {
+      displaySettings.quantBars = true
+      displaySettings.quantNumbers = false
+      const spec = columnSpecs(m, 'peptides').find((s) => s.id === lfqId(1))!
+      expect([spec.width, spec.group]).toEqual([34, 'MS1 · treated'])
+      displaySettings.quantBars = false // without bars, the numbers show
+      expect(columnSpecs(m, 'peptides').find((s) => s.id === lfqId(1))!.group).toBe('MS1 intensity · treated')
+    } finally {
+      ;[displaySettings.quantBars, displaySettings.quantNumbers] = before
+    }
+  })
 })

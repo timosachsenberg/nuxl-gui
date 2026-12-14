@@ -73,6 +73,9 @@ function reporterSpecs(m: ResultModel): ColumnSpec[] {
   )
 }
 
+/** The width of a quantity column that shows only its bar (Columns → Numbers off). */
+const BAR_ONLY_WIDTH = 34
+
 /**
  * The roll-up of an isobaric quantification on the Peptides and Proteins tables (quant.ts): the quantified PSMs, and per
  * channel of each plex the relative value (1 is average; to the reference channels where there are any); the CSV also
@@ -87,6 +90,7 @@ function quantSpecs(m: ResultModel, level: 'peptides' | 'proteins'): ColumnSpec[
   const counted = `PSMs within the search’s cutoffs with a reporter signal and a precursor purity of at least ${q.minPurity}`
   // what the cells show (the display setting; read here, so that the specs follow it)
   const mode = displaySettings.quantValues
+  const barsOnly = displaySettings.quantBarsOnly
   const groupSuffix = { relative: null, normalized: 'normalized', raw: 'raw' }[mode]
   return [
     col('quantPsms', 'Quant. PSMs', 96, 'right', { optional: 'shown', title: `Quantified ${counted}` }),
@@ -99,12 +103,15 @@ function quantSpecs(m: ResultModel, level: 'peptides' | 'proteins'): ColumnSpec[
         normalized: `the summed ${how} of ${what}`,
         raw: `the summed reporter ion intensities of ${what}, before the normalization`,
       }[mode]
-      // an intensity ("979,261") needs more room than a relative value ("0.98")
-      return col(quantColumnId(c), header, Math.max(mode === 'relative' ? 76 : 100, Math.ceil(24 + 7.5 * header.length)), 'right', {
+      // an intensity ("979,261") needs more room than a relative value ("0.98"); only bars need little, and the
+      // header is the sample's replicate, its condition in the bar's colour and the tooltip ("EGF 1" → "1")
+      const short = barsOnly && c.condition !== null && header.startsWith(`${c.condition} `) ? header.slice(c.condition.length + 1) : header
+      const width = barsOnly ? BAR_ONLY_WIDTH : Math.max(mode === 'relative' ? 76 : 100, Math.ceil(24 + 7.5 * header.length))
+      return col(quantColumnId(c), short, width, 'right', {
         group: ['Reporter ions', q.plexes.length > 1 ? q.plexes[c.plex].label : null, groupSuffix].filter((x) => x).join(' · '),
         sortKey: quantSortKey(quantColumnId(c), mode),
         csv: [quantColumnId(c), `reporterSum:${c.key}`],
-        title: `${channel}: ${shown}. Counts the quantified ${counted}. The CSV writes the relative values and the sums. Columns → Quantities: what the table shows.`,
+        title: `${barsOnly ? `${c.label}. ` : ''}${channel}: ${shown}. Counts the quantified ${counted}. The CSV writes the relative values and the sums. Columns → Quantities: what the table shows.`,
         ariaLabel: `Reporter ${c.label}`,
       })
     }),
@@ -134,8 +141,10 @@ function lfqSpecs(m: ResultModel, level: 'peptides' | 'proteins'): ColumnSpec[] 
     col('lfqIons', 'Quant. ions', 96, 'right', { optional: 'shown', title: `Quantified ${ions}` }),
     ...m.samples.map((s) => {
       const header = sampleHeader(s)
-      const group = raw ? 'Raw MS1 intensity' : 'MS1 intensity'
-      return col(lfqId(s.index), header, Math.max(84, Math.ceil(24 + 7.5 * header.length)), 'right', {
+      // over narrow columns of bars only, the short name
+      const group = displaySettings.quantBarsOnly ? (raw ? 'Raw MS1' : 'MS1') : raw ? 'Raw MS1 intensity' : 'MS1 intensity'
+      const width = displaySettings.quantBarsOnly ? BAR_ONLY_WIDTH : Math.max(84, Math.ceil(24 + 7.5 * header.length))
+      return col(lfqId(s.index), header, width, 'right', {
         group: s.condition ? `${group} · ${s.condition}` : group,
         sortKey: quantSortKey(lfqId(s.index), displaySettings.quantValues),
         title: `${s.label}: ${raw ? 'raw ' : ''}MS1 intensity (label-free), ${what}; ${raw ? 'before the normalization' : norm}.${fractions} “–”: no quantified precursor ion in this sample. Columns → Quantities: what the table shows.`,

@@ -4,7 +4,7 @@
 // normalized or raw MS1 intensity ("lfq:<s>"), and the quantified precursor ions ("lfqIons"). What they show is the
 // display setting `quantValues` (results/quant-values.ts); the tooltip has all of them. With the display setting
 // `quantBars` each value has a bar beside it, scaled to the largest of its row and coloured by its condition
-// (results/quant-bars.ts).
+// (results/quant-bars.ts); without `quantNumbers` only the bar, in a narrow column (table-columns.ts).
 
 import { displaySettings } from '$lib/format/settings.svelte'
 import { formatCount, formatIntensity, formatRelative } from '$lib/results/display'
@@ -39,6 +39,7 @@ export function quantCells(m: ResultModel, level: 'peptides' | 'proteins', id: s
   return {
     cell: (k) => format(value(k)),
     bar: barsOf(shown, n, col, color, column.reference),
+    barOnly: displaySettings.quantBarsOnly,
     placeholder: (k) => value(k) !== value(k),
     cellTitle: (k) => {
       const name = `${column.label} (${q.channels[column.channel].channel})`
@@ -69,6 +70,7 @@ function lfqCells(m: ResultModel, level: 'peptides' | 'proteins', id: string): C
   return {
     cell: (k) => formatIntensity(value(k)),
     bar: barsOf(shown, nS, s, color),
+    barOnly: displaySettings.quantBarsOnly,
     placeholder: (k) => value(k) !== value(k),
     cellTitle: (k) => {
       const normalized = r.intensity[k * nS + s]
