@@ -6,6 +6,7 @@
 import { readChannels, withChannelField, writeChannels, type ChannelDesign, type ChannelInput } from '../design/channels'
 import { channelsStoreFor, curationStoreFor } from '../desktop'
 import { formatPercent, formatQ } from '../format/fdr'
+import { displaySettings } from '../format/settings.svelte'
 import type { PsmOptionState } from '../psm/psm'
 import type { PsmMarks } from '../psm/measure'
 import type { OpenResult } from '../search/session.svelte'
@@ -15,6 +16,7 @@ import { cleanNote, curationChanged, NONE, readCuration, writeCuration, type Cur
 import { levelTotal } from './figures'
 import { applyFilters, initialFilters, sortRows, type FilterState } from './filters'
 import { buildModel, peptideCounts, psmFractionNumber, type Level, type ResultModel } from './model'
+import { quantSortKey } from './quant-values'
 import { columnSpecs, csvColumns, defaultHidden, visibleSpecs } from './table-columns'
 
 export type Tab = 'overview' | 'proteins' | 'peptides' | 'psms' | 'samples' | 'qc'
@@ -75,10 +77,14 @@ export class LevelState {
     return applyFilters(this.#view.model, this.level, this.filters)
   })
 
-  /** The sort that applies: the chosen one, or the default if its column is gone (e.g. a sample column). */
-  readonly effectiveSort = $derived.by(() =>
-    columnDef(this.#view.model, this.level, this.sort.key) ? this.sort : defaultSort[this.level],
-  )
+  /**
+   * The sort that applies: the chosen one, or the default if its column is gone (e.g. a sample column). A quantity
+   * column sorts by what it shows (Columns → Quantities): its sort follows the setting.
+   */
+  readonly effectiveSort = $derived.by(() => {
+    const sort = this.level === 'psms' ? this.sort : { ...this.sort, key: quantSortKey(this.sort.key, displaySettings.quantValues) }
+    return columnDef(this.#view.model, this.level, sort.key) ? sort : defaultSort[this.level]
+  })
 
   /** The rows of the table: filtered and sorted. */
   readonly rows = $derived.by(() => {

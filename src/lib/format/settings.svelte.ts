@@ -2,6 +2,12 @@
 
 export type ModMode = 'marked' | 'proforma'
 
+/**
+ * What the quantities of the Peptides and Proteins tables show: reporter ions relative to the reference (default; the
+ * MS1 intensities are then normalized), the normalized intensities, or the raw ones (before the normalization).
+ */
+export type QuantValues = 'relative' | 'normalized' | 'raw'
+
 const storageKey = 'nuxl.modMode'
 
 function read(): ModMode {
@@ -26,6 +32,43 @@ function readMassErrors(): boolean {
 
 let massErrors = $state<boolean>(readMassErrors())
 
+const quantBarsKey = 'nuxl.quantBars'
+
+function readQuantBars(): boolean {
+  try {
+    return localStorage.getItem(quantBarsKey) !== 'hidden'
+  } catch {
+    return true
+  }
+}
+
+let quantBars = $state<boolean>(readQuantBars())
+
+const quantNumbersKey = 'nuxl.quantNumbers'
+
+function readQuantNumbers(): boolean {
+  try {
+    return localStorage.getItem(quantNumbersKey) !== 'hidden'
+  } catch {
+    return true
+  }
+}
+
+let quantNumbers = $state<boolean>(readQuantNumbers())
+
+const quantValuesKey = 'nuxl.quantValues'
+
+function readQuantValues(): QuantValues {
+  try {
+    const v = localStorage.getItem(quantValuesKey)
+    return v === 'normalized' || v === 'raw' ? v : 'relative'
+  } catch {
+    return 'relative'
+  }
+}
+
+let quantValues = $state<QuantValues>(readQuantValues())
+
 export const displaySettings = {
   /** How peptides show their modifications: a marked residue (default) or ProForma text. */
   get modMode(): ModMode {
@@ -47,6 +90,52 @@ export const displaySettings = {
     massErrors = value
     try {
       localStorage.setItem(massErrorsKey, value ? 'shown' : 'hidden')
+    } catch {
+      // the setting then lasts until the page closes
+    }
+  },
+  /**
+   * The quantities of the Peptides and Proteins tables (reporter ions, MS1 intensities) have a bar beside their value,
+   * scaled to the largest of the row (default); false: the numbers alone.
+   */
+  get quantBars(): boolean {
+    return quantBars
+  },
+  set quantBars(value: boolean) {
+    quantBars = value
+    try {
+      localStorage.setItem(quantBarsKey, value ? 'shown' : 'hidden')
+    } catch {
+      // the setting then lasts until the page closes
+    }
+  },
+  /**
+   * The quantities of the Peptides and Proteins tables show their numbers (default); false: with bars, only the bars,
+   * in narrow columns side by side (the numbers stay in the tooltips). Without bars the numbers always show.
+   */
+  get quantNumbers(): boolean {
+    return quantNumbers
+  },
+  set quantNumbers(value: boolean) {
+    quantNumbers = value
+    try {
+      localStorage.setItem(quantNumbersKey, value ? 'shown' : 'hidden')
+    } catch {
+      // the setting then lasts until the page closes
+    }
+  },
+  /** The quantities show only their bars: bars on and numbers off. */
+  get quantBarsOnly(): boolean {
+    return quantBars && !quantNumbers
+  },
+  /** What the quantities of the Peptides and Proteins tables show (QuantValues). */
+  get quantValues(): QuantValues {
+    return quantValues
+  },
+  set quantValues(value: QuantValues) {
+    quantValues = value
+    try {
+      localStorage.setItem(quantValuesKey, value)
     } catch {
       // the setting then lasts until the page closes
     }

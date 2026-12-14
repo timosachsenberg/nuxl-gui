@@ -1,14 +1,21 @@
 // The cells of the roll-up of an isobaric quantification (results/quant.ts) in the Peptides and Proteins tables: per
-// channel and plex the relative value ("reporter:<key>"), and the quantified PSMs ("quantPsms"); and those of a
-// label-free quantification (results/lfq.ts): per sample column the MS1 intensity ("lfq:<s>"), and the quantified
-// precursor ions ("lfqIons").
+// channel and plex the relative value, the summed normalized intensity or the raw one ("reporter:<key>"), and the
+// quantified PSMs ("quantPsms"); and those of a label-free quantification (results/lfq.ts): per sample column the
+// normalized or raw MS1 intensity ("lfq:<s>"), and the quantified precursor ions ("lfqIons"). What they show is the
+// display setting `quantValues` (results/quant-values.ts); the tooltip has all of them. With the display setting
+// `quantBars` each value has a bar beside it, scaled to the largest of its row and coloured by its condition
+// (results/quant-bars.ts); without `quantNumbers` only the bar, in a narrow column (table-columns.ts).
 
+import { displaySettings } from '$lib/format/settings.svelte'
 import { formatCount, formatIntensity, formatRelative } from '$lib/results/display'
 import type { ResultModel } from '$lib/results/model'
 import { lfqColumnOf, lfqOf } from '$lib/results/lfq'
 import { quantOf } from '$lib/results/quant'
+import { barFraction, conditionColor, conditionOrder, rowMaxima } from '$lib/results/quant-bars'
+import { rawOf } from '$lib/results/quant-values'
 import { reporterChannelOf } from '$lib/results/reporters'
 import type { CellDef } from './cells'
+import type { CellBar } from './DataTable.svelte'
 
 /** The cells of column `id` of the roll-up on `level`, or null for another column. */
 export function quantCells(m: ResultModel, level: 'peptides' | 'proteins', id: string): CellDef | null {
@@ -23,14 +30,25 @@ export function quantCells(m: ResultModel, level: 'peptides' | 'proteins', id: s
   if (col < 0) return null
   const n = q.columns.length
   const column = q.columns[col]
-  const value = (k: number) => r.relative[k * n + col]
+  const mode = displaySettings.quantValues
+  const raw = rawOf(r.sum, q.factors)
+  const shown = { relative: r.relative, normalized: r.sum, raw }[mode]
+  const format = mode === 'relative' ? formatRelative : formatIntensity
+  const value = (k: number) => shown[k * n + col]
+  const color = conditionColor(conditionOrder(q.channels.map((c) => c.condition)), column.condition)
   return {
-    cell: (k) => formatRelative(value(k)),
+    cell: (k) => format(value(k)),
+    bar: barsOf(shown, n, col, color, column.reference),
+    barOnly: displaySettings.quantBarsOnly,
     placeholder: (k) => value(k) !== value(k),
     cellTitle: (k) => {
+      const name = `${column.label} (${q.channels[column.channel].channel})`
       const sum = r.sum[k * n + col]
-      if (sum !== sum) return `${column.label} (${q.channels[column.channel].channel}): no quantified PSM in this plex`
-      return `${column.label} (${q.channels[column.channel].channel}): ${formatIntensity(sum)}, the summed ${q.normalized ? 'normalized ' : ''}intensity`
+      if (sum !== sum) return `${name}: no quantified PSM in this plex`
+      const parts = [`${formatRelative(r.relative[k * n + col])} relative`]
+      if (q.normalized) parts.push(`${formatIntensity(sum)} normalized`)
+      parts.push(`${formatIntensity(raw[k * n + col])} raw${q.normalized ? '' : ' (not normalized)'}`)
+      return `${name}: ${parts.join(' · ')} (the summed intensities)`
     },
   }
 }
@@ -44,14 +62,35 @@ function lfqCells(m: ResultModel, level: 'peptides' | 'proteins', id: string): C
   const s = lfqColumnOf(id)
   if (s < 0 || s >= m.samples.length) return null
   const nS = m.samples.length
-  const value = (k: number) => r.intensity[k * nS + s]
+  const raw = rawOf(r.intensity, q.factors)
+  const shown = displaySettings.quantValues === 'raw' ? raw : r.intensity
+  const value = (k: number) => shown[k * nS + s]
   const factor = q.factors[s]
+  const color = conditionColor(conditionOrder(m.samples.map((x) => x.condition)), m.samples[s].condition)
   return {
     cell: (k) => formatIntensity(value(k)),
+    bar: barsOf(shown, nS, s, color),
+    barOnly: displaySettings.quantBarsOnly,
     placeholder: (k) => value(k) !== value(k),
-    cellTitle: (k) =>
-      value(k) !== value(k)
-        ? `${m.samples[s].label}: no quantified precursor ion`
-        : `${m.samples[s].label}: ${formatIntensity(value(k))}${factor !== 1 ? ` (normalized: × ${factor.toFixed(2)})` : ''}`,
+    cellTitle: (k) => {
+      const normalized = r.intensity[k * nS + s]
+      if (normalized !== normalized) return `${m.samples[s].label}: no quantified precursor ion`
+      return factor !== 1
+        ? `${m.samples[s].label}: ${formatIntensity(normalized)} normalized (× ${factor.toFixed(2)}) · ${formatIntensity(raw[k * nS + s])} raw`
+        : `${m.samples[s].label}: ${formatIntensity(normalized)}`
+    },
+  }
+}
+
+/**
+ * The bars of column `col` of `values` (rows × `columns`): each value as a share of its row's largest; undefined
+ * without the display setting `quantBars` (read here, so that a table's columns follow it).
+ */
+function barsOf(values: Float64Array, columns: number, col: number, color: string, faint = false): ((k: number) => CellBar | null) | undefined {
+  if (!displaySettings.quantBars) return undefined
+  const max = rowMaxima(values, columns)
+  return (k) => {
+    const fraction = barFraction(values[k * columns + col], max[k])
+    return fraction === null ? null : { fraction, color, faint }
   }
 }

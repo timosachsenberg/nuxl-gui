@@ -25,7 +25,17 @@
     ariaLabel?: string
     /** Extra classes of the cells. */
     class?: string
+    /** A bar beside the cell's value; null: none (no value). */
+    bar?: (row: number) => CellBar | null
+    /** With `bar`: the cell shows only the bar, centered (the value stays for screen readers and in the tooltip). */
+    barOnly?: boolean
   }
+
+  /**
+   * A vertical bar beside a cell's value (e.g. a quantity, scaled to the largest of its row): `fraction` of the cell's
+   * height, from a baseline the cells of a row share, in `color`; `faint` for e.g. a reference channel.
+   */
+  export type CellBar = { fraction: number; color: string; faint?: boolean }
 
   export type Sort = { key: string; dir: 'asc' | 'desc' }
 </script>
@@ -117,6 +127,7 @@
         'overflow-hidden border-b px-2.5 text-ellipsis whitespace-nowrap',
         c.align === 'right' && 'text-right',
         separated[i] && 'border-l',
+        c.bar && (c.barOnly ? 'relative px-0' : 'relative pl-6'),
         c.class,
       ),
     ),
@@ -220,8 +231,9 @@
     aria-sort={order}
     title={c.title}
     class={cn(
-      'h-[33px] border-b px-2.5 align-bottom text-xs font-medium whitespace-nowrap text-muted-foreground',
-      c.align === 'right' ? 'text-right' : 'text-left',
+      'h-[33px] border-b align-bottom text-xs font-medium whitespace-nowrap text-muted-foreground',
+      c.barOnly ? 'px-0.5 text-center' : 'px-2.5',
+      !c.barOnly && (c.align === 'right' ? 'text-right' : 'text-left'),
       separated[i] && 'border-l',
     )}>
     {#if c.sortKey}
@@ -288,8 +300,9 @@
                 role="columnheader"
                 scope="colgroup"
                 colspan={cell.columns.length}
+                title={cell.group}
                 class={cn(
-                  'border-b px-1 pt-1.5 pb-1 text-center text-xs font-semibold whitespace-nowrap text-foreground',
+                  'overflow-hidden border-b px-1 pt-1.5 pb-1 text-center text-xs font-semibold text-ellipsis whitespace-nowrap text-foreground',
                   separated[i] && 'border-l',
                 )}>{cell.group}</th
               >
@@ -340,7 +353,21 @@
               class={cellClass[i]}
               class:placeholder={c.placeholder?.(row)}
               class:secondary={c.secondary?.(row)}>
-              {#if typeof value === 'string'}{value}{:else}{@render value(row)}{/if}
+              {#if c.bar && c.barOnly}<span class="sr-only"
+                  >{#if typeof value === 'string'}{value}{:else}{@render value(row)}{/if}</span
+                >{:else if typeof value === 'string'}{value}{:else}{@render value(row)}{/if}
+              {#if c.bar}
+                {@const bar = c.bar(row)}
+                {#if bar}
+                  <span
+                    aria-hidden="true"
+                    class="cell-bar"
+                    class:faint={bar.faint}
+                    class:only={c.barOnly}
+                    style:height="max(2px, calc((100% - 10px) * {bar.fraction}))"
+                    style:background={bar.color}></span>
+                {/if}
+              {/if}
             </td>
           {/each}
           {#if filler}<td aria-hidden="true" class="border-b"></td>{/if}
@@ -379,5 +406,22 @@
   }
   .secondary {
     color: var(--color-muted-foreground);
+  }
+  /* a bar beside the value: thin, at the cell's left, up from a baseline 5px above the row's bottom; rounded top */
+  .cell-bar {
+    position: absolute;
+    left: 10px;
+    bottom: 5px;
+    width: 7px;
+    border-radius: 2px 2px 0 0;
+  }
+  .cell-bar.faint {
+    opacity: 0.45;
+  }
+  /* only the bar: wider, centered in its narrow column */
+  .cell-bar.only {
+    left: 50%;
+    width: 14px;
+    transform: translateX(-50%);
   }
 </style>
