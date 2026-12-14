@@ -1,6 +1,7 @@
 <script lang="ts">
   // The column settings of a level: the optional columns, technical replicates, and how peptides
-  // show their modifications (marked residues or ProForma; a setting that persists).
+  // show their modifications (marked residues or ProForma; a setting that persists), and whether the quantities of
+  // the Peptides and Proteins tables have bars (a setting that persists).
   import { buttonVariants } from '$lib/components/ui/button'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
   import { displaySettings, type ModMode } from '$lib/format/settings.svelte'
@@ -42,6 +43,11 @@
           >{s.header}</DropdownMenu.CheckboxItem>
       {/each}
     </DropdownMenu.Group>
+    {#if level.level !== 'psms' && (hasReporters || hasLfq)}
+      <DropdownMenu.Separator />
+      <DropdownMenu.CheckboxItem checked={displaySettings.quantBars} onCheckedChange={(on) => (displaySettings.quantBars = on)}
+        >Bars under the quantities</DropdownMenu.CheckboxItem>
+    {/if}
     {#if hasSamples && view.hasTechReplicates}
       <DropdownMenu.Separator />
       <DropdownMenu.CheckboxItem checked={view.showTechReplicates} onCheckedChange={(on) => view.setShowTechReplicates(on)}

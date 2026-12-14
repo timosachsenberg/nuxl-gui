@@ -26,6 +26,18 @@ function readMassErrors(): boolean {
 
 let massErrors = $state<boolean>(readMassErrors())
 
+const quantBarsKey = 'nuxl.quantBars'
+
+function readQuantBars(): boolean {
+  try {
+    return localStorage.getItem(quantBarsKey) !== 'hidden'
+  } catch {
+    return true
+  }
+}
+
+let quantBars = $state<boolean>(readQuantBars())
+
 export const displaySettings = {
   /** How peptides show their modifications: a marked residue (default) or ProForma text. */
   get modMode(): ModMode {
@@ -47,6 +59,21 @@ export const displaySettings = {
     massErrors = value
     try {
       localStorage.setItem(massErrorsKey, value ? 'shown' : 'hidden')
+    } catch {
+      // the setting then lasts until the page closes
+    }
+  },
+  /**
+   * The quantities of the Peptides and Proteins tables (reporter ions, MS1 intensities) have a bar under their value,
+   * scaled to the largest of the row (default); false: the numbers alone.
+   */
+  get quantBars(): boolean {
+    return quantBars
+  },
+  set quantBars(value: boolean) {
+    quantBars = value
+    try {
+      localStorage.setItem(quantBarsKey, value ? 'shown' : 'hidden')
     } catch {
       // the setting then lasts until the page closes
     }

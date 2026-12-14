@@ -25,7 +25,15 @@
     ariaLabel?: string
     /** Extra classes of the cells. */
     class?: string
+    /** A bar under the cell's value; null: none (no value). */
+    bar?: (row: number) => CellBar | null
   }
+
+  /**
+   * A bar under a cell's value (e.g. a quantity, scaled to the largest of its row): `fraction` of the cell's width, in
+   * `color`; `faint` for e.g. a reference channel.
+   */
+  export type CellBar = { fraction: number; color: string; faint?: boolean }
 
   export type Sort = { key: string; dir: 'asc' | 'desc' }
 </script>
@@ -117,6 +125,7 @@
         'overflow-hidden border-b px-2.5 text-ellipsis whitespace-nowrap',
         c.align === 'right' && 'text-right',
         separated[i] && 'border-l',
+        c.bar && 'relative pb-1.5',
         c.class,
       ),
     ),
@@ -341,6 +350,17 @@
               class:placeholder={c.placeholder?.(row)}
               class:secondary={c.secondary?.(row)}>
               {#if typeof value === 'string'}{value}{:else}{@render value(row)}{/if}
+              {#if c.bar}
+                {@const bar = c.bar(row)}
+                {#if bar}
+                  <span
+                    aria-hidden="true"
+                    class="cell-bar"
+                    class:faint={bar.faint}
+                    style:width="max(2px, calc((100% - 20px) * {bar.fraction}))"
+                    style:background={bar.color}></span>
+                {/if}
+              {/if}
             </td>
           {/each}
           {#if filler}<td aria-hidden="true" class="border-b"></td>{/if}
@@ -379,5 +399,16 @@
   }
   .secondary {
     color: var(--color-muted-foreground);
+  }
+  /* a bar under the value: thin, from the cell's left padding, with rounded ends */
+  .cell-bar {
+    position: absolute;
+    left: 10px;
+    bottom: 4px;
+    height: 4px;
+    border-radius: 2px;
+  }
+  .cell-bar.faint {
+    opacity: 0.45;
   }
 </style>
