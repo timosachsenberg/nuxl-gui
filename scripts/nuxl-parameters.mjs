@@ -54,6 +54,7 @@ const ALLOWED = [
   'isobaric:isotope_correction',
   'isobaric:reporter_mass_shift',
   'isobaric:min_reporter_intensity',
+  'isobaric:sn_subtract_baseline',
   'lfq:enabled',
   'lfq:mz_window',
   'lfq:peak_width',

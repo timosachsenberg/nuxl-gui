@@ -281,8 +281,9 @@ describe('the example search', () => {
     expect(command).toMatch(/ -isobaric:type tmt10plex( |$)/)
     expect(command).toContain('TMT6plex (K)')
     expect(command).toContain('TMT6plex (N-term)')
-    // the isotope correction is on by default: not passed
+    // the isotope correction and the S/N's baseline subtraction are on by default: not passed
     expect(command).not.toContain('-isobaric:isotope_correction')
+    expect(command).not.toContain('-isobaric:sn_subtract_baseline')
   })
 
   it('History survives a restart: the search is listed, can be renamed, and opens again with its results', async () => {
