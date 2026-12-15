@@ -178,17 +178,15 @@ Quantification card sets and the PSM table shows; a reporter peak counts only fo
 `lfq_intensity`, `lfq_precursor` and `lfq_feature` on the quantified hits), and OpenMS#11081: Unimod 17:02:2026
 (UnimodXMLHandler skips the b/c/x/z-type-ion records and reads a terminal site with position "Anywhere" as a terminal
 modification; `scripts/chemistry-table.mjs` and `scripts/unimod-table.mjs` do the same).
-<!-- TODO pin: move to the develop merge commit of OpenMS#11246 once it is merged -->
-The current pin (the head `5334046` of OpenMS#11246, on develop `37b83dc`) adds OpenNuXL's reporter ion
-signal-to-noise ratios: with
+The current pin (develop `b6a13d6`) adds OpenMS#11246: OpenNuXL's reporter ion signal-to-noise ratios: with
 `isobaric:type`, every hit of a spectrum that carries the noise the instrument sampled (Thermo Orbitrap: a `.raw`, which
 OpenNuXL then reads natively with its noise arrays, or an mzML converted with them) gets `isobaric_sn_<channel>`, one
 per channel, isotope corrected like the intensities; spectra without usable noise data get none (unknown, never 0).
 The new advanced `isobaric:sn_subtract_baseline` (default `true`: (I − B) / N with the sampled baseline B; `false`:
 I / N), which the shim lets through and `nuxl-parameters.json` lists (generated from that change). The PSM table shows
 the S/N per channel, and the Samples tab's channel table can roll up the S/N instead of the intensities. It also brings
-develop's Percolator fixes (OpenMS#11234, #11238, #11239) and the PSM FDR that skips identifications without hits
-(OpenMS#11223), which OpenNuXL's in-process rescoring and FDR use. CI checks the commit out of OpenMS/OpenMS; it never
+develop's Percolator fixes (OpenMS#11234, #11238, #11239, #11245) and the PSM FDR that skips identifications without
+hits (OpenMS#11223), which OpenNuXL's in-process rescoring and FDR use. CI checks the commit out of OpenMS/OpenMS; it never
 builds from local state.
 
 ## Bundling OpenNuXL
