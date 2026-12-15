@@ -8,7 +8,7 @@ import { columnDef } from './columns'
 import { parseDescription, sampleHeader } from './display'
 import type { Level, ResultModel } from './model'
 import { lfqColumn, lfqColumnOf, lfqId, lfqOf } from './lfq'
-import { quantColumnId, quantOf } from './quant'
+import { quantColumnId, quantityName, quantOf } from './quant'
 import { quantSortKey } from './quant-values'
 import { hasReporterSN, reporterChannelOf, reporterId, reportersColumn, reporterSNChannelOf, reporterSNColumn, reporterSNId } from './reporters'
 
@@ -97,7 +97,8 @@ function quantSpecs(m: ResultModel, level: 'peptides' | 'proteins'): ColumnSpec[
   const q = quantOf(m)
   if (!q) return []
   const what = level === 'proteins' ? 'its peptides without cross-link (the protein’s amount)' : 'its PSMs'
-  const how = q.normalized ? 'median-normalized reporter ion intensities' : 'reporter ion intensities (not normalized)'
+  const values = `reporter ion ${quantityName(q, true)}`
+  const how = q.normalized ? `median-normalized ${values}` : `${values} (not normalized)`
   const base = q.channels.some((c) => c.reference) ? 'the reference channels of the plex' : 'the mean of the plex’s channels'
   const counted = `PSMs within the search’s cutoffs with a reporter signal and a precursor purity of at least ${q.minPurity}`
   // what the cells show (the display setting; read here, so that the specs follow it)
@@ -113,7 +114,7 @@ function quantSpecs(m: ResultModel, level: 'peptides' | 'proteins'): ColumnSpec[
       const shown = {
         relative: `the summed ${how} of ${what}, relative to ${base} (1 is average)`,
         normalized: `the summed ${how} of ${what}`,
-        raw: `the summed reporter ion intensities of ${what}, before the normalization`,
+        raw: `the summed ${values} of ${what}, before the normalization`,
       }[mode]
       // an intensity ("979,261") needs more room than a relative value ("0.98"); only bars need little, and the
       // header is the sample's replicate, its condition in the bar's colour and the tooltip ("EGF 1" → "1")

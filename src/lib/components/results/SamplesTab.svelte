@@ -8,7 +8,7 @@
   import { Button } from '$lib/components/ui/button'
   import { Switch } from '$lib/components/ui/switch'
   import { lfqOf } from '$lib/results/lfq'
-  import { LOW_PURITY, NO_SIGNAL, quantOf } from '$lib/results/quant'
+  import { LOW_PURITY, NO_SIGNAL, quantOf, snUnavailable } from '$lib/results/quant'
   import * as Table from '$lib/components/ui/table'
   import { formatCount } from '$lib/results/display'
   import { cutoffText } from '$lib/results/overview'
@@ -124,7 +124,7 @@
         {/if}
       </div>
       <p class="text-xs text-muted-foreground" data-testid="quant-summary">
-        {formatCount(quant.quantified)} target PSMs within the search’s cutoffs are quantified{#if quantCounts.lowPurity > 0}; {formatCount(
+        {formatCount(quant.quantified)} target PSMs within the search’s cutoffs are quantified{quant.quantity === 'sn' ? ' (by the S/N of their reporter ions)' : ''}{#if quantCounts.lowPurity > 0}; {formatCount(
             quantCounts.lowPurity,
           )} have a precursor purity below {quant.minPurity}{/if}{#if quantCounts.noSignal > 0}; {formatCount(quantCounts.noSignal)} have no reporter
           ion signal{/if}. {quant.plexes.length === 1 ? 'One plex' : `${quant.plexes.length} plexes (${quant.plexes.map((p) => p.label).join(', ')})`}{quant.normalized
@@ -136,7 +136,8 @@
         id="result-channels"
         design={view.channelEdit}
         onField={(channel, field, value) => view.setChannelField(channel, field, value)}
-        onOption={(option, value) => view.setChannelOption(option, value)} />
+        onOption={(option, value) => view.setChannelOption(option, value)}
+        sn={{ unavailable: snUnavailable(quant) }} />
       {#if view.channelsError}
         <p class="text-xs text-destructive" role="alert">{view.channelsError}</p>
       {/if}

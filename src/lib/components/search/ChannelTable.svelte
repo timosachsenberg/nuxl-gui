@@ -1,7 +1,8 @@
 <script lang="ts">
   // The channel table of an isobaric quantification: per reporter channel its Condition, Replicate and whether it is a
   // reference channel (pool, bridge), and below it the roll-up's options (minimum precursor purity, median
-  // normalization). New search's Quantification card and the results' Samples tab show it; one assignment holds for
+  // normalization; in the Samples tab also the quantity, intensities or S/N, which only the search's results can tell
+  // to be there). New search's Quantification card and the results' Samples tab show it; one assignment holds for
   // every plex. Empty replicates are numbered within their condition (grey); a channel without a condition is a sample
   // of its own. Pasting several lines into a Condition or Replicate cell fills the cells below, as from a spreadsheet
   // column.
@@ -13,6 +14,7 @@
     minPurityOf,
     normalizesChannels,
     parseMinPurity,
+    quantityOf,
     resolveChannels,
     type ChannelDesign,
     type ChannelInput,
@@ -21,12 +23,15 @@
   import { cn } from '$lib/utils'
   import DesignCell from './DesignCell.svelte'
 
+  type ChannelOption = 'minPurity' | 'normalize' | 'quantity'
+
   let {
     channels,
     design,
     id = 'channels',
     onField,
     onOption,
+    sn,
   }: {
     /** The channel names, in the order of the labels. */
     channels: readonly string[]
@@ -34,7 +39,12 @@
     /** A prefix of the ids of the inputs (two tables can be on a page). */
     id?: string
     onField: <K extends 'condition' | 'replicate' | 'reference'>(channel: string, field: K, value: ChannelInput[K]) => void
-    onOption: (option: 'minPurity' | 'normalize', value: number | boolean | undefined) => void
+    onOption: (option: ChannelOption, value: ChannelDesign[ChannelOption]) => void
+    /**
+     * The choice of the quantity (after the search): whether the roll-up can use the reporter ions' S/N, and why not
+     * (`unavailable`); none: not offered (before the search).
+     */
+    sn?: { unavailable: string | null }
   } = $props()
 
   const resolved = $derived(resolveChannels(channels, design))
@@ -42,6 +52,7 @@
   const conditions = $derived([...new Set(design.channels.map((c) => c.condition?.trim()).filter((c): c is string => !!c))])
   const purity = $derived(minPurityOf(design))
   const normalize = $derived(normalizesChannels(design))
+  const useSN = $derived(sn !== undefined && sn.unavailable === null && quantityOf(design) === 'sn')
   let purityText = $state<string | null>(null)
   const purityInvalid = $derived(purityText !== null && parseMinPurity(purityText) === null)
 
@@ -157,5 +168,24 @@
       <Label for="{id}-normalize" class="text-xs font-normal" title="Scales each channel so that the medians of the peptide PSMs (no cross-links, no contaminants) are equal within a plex"
         >Normalize channels (median)</Label>
     </div>
+    {#if sn}
+      <div class="flex items-center gap-2">
+        <Switch
+          id="{id}-sn"
+          size="sm"
+          checked={useSN}
+          disabled={sn.unavailable !== null}
+          aria-describedby={sn.unavailable !== null ? `${id}-sn-hint` : undefined}
+          onCheckedChange={(on) => onOption('quantity', on ? 'sn' : undefined)} />
+        <Label
+          for="{id}-sn"
+          class="text-xs font-normal"
+          title="Sums the reporter ions’ signal-to-noise ratios (to the noise the instrument sampled) instead of their intensities"
+          >Sum the S/N, not the intensities</Label>
+      </div>
+    {/if}
   </div>
+  {#if sn && sn.unavailable !== null}
+    <p id="{id}-sn-hint" class="text-xs text-muted-foreground" data-testid="sn-unavailable">{sn.unavailable}</p>
+  {/if}
 </div>

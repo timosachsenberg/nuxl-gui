@@ -6,6 +6,7 @@ import {
   minPurityOf,
   normalizesChannels,
   parseMinPurity,
+  quantityOf,
   readChannels,
   resolveChannels,
   sanitizeChannelDesign,
@@ -50,7 +51,9 @@ describe('the channel design', () => {
     expect(resolveChannels(['126', '127N'], undefined).map((c) => c.label)).toEqual(['126', '127N'])
     expect(minPurityOf(undefined)).toBe(DEFAULT_MIN_PURITY)
     expect(normalizesChannels(undefined)).toBe(true)
+    expect(quantityOf(undefined)).toBe('intensity')
     expect(hasChannelDesign({ channels: [] })).toBe(false)
+    expect(hasChannelDesign({ channels: [], quantity: 'sn' })).toBe(true)
   })
 
   it('sets and clears fields, dropping empty entries', () => {
@@ -71,8 +74,13 @@ describe('the channel design', () => {
         channels: [{ channel: '126', condition: ' a ', replicate: 0, reference: 'yes' }, { channel: '126', condition: 'twice' }, { condition: 'no name' }, 3],
         minPurity: 2,
         normalize: false,
+        quantity: 'sn',
       }),
-    ).toEqual({ channels: [{ channel: '126', condition: 'a' }], normalize: false })
+    ).toEqual({ channels: [{ channel: '126', condition: 'a' }], normalize: false, quantity: 'sn' })
+    // the quantity: 'sn', else the intensities (not stored)
+    expect(sanitizeChannelDesign({ channels: [], quantity: 'intensity' })).toEqual({ channels: [] })
+    expect(sanitizeChannelDesign({ channels: [], quantity: 'SN' })).toEqual({ channels: [] })
+    expect(quantityOf({ channels: [], quantity: 'sn' })).toBe('sn')
   })
 
   it('reads the minimum purity field', () => {
@@ -85,7 +93,7 @@ describe('the channel design', () => {
   })
 
   it('writes and reads channels.json', () => {
-    const d = { channels: [{ channel: '126', condition: 'ctrl', replicate: 1, reference: true }], minPurity: 0.7 }
+    const d = { channels: [{ channel: '126', condition: 'ctrl', replicate: 1, reference: true }], minPurity: 0.7, quantity: 'sn' as const }
     expect(readChannels(writeChannels(d))).toEqual(d)
     expect(() => readChannels('{')).toThrow(/not valid JSON/)
     expect(() => readChannels('{"schema": 99, "design": {"channels": []}}')).toThrow(/format/)

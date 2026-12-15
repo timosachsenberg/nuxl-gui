@@ -1,6 +1,6 @@
 // The channel design of an isobaric quantification (TMT, iTRAQ): per reporter channel what the user entered (Condition,
-// Replicate, whether it is a reference channel such as a pool or bridge), and how the reporter intensities are rolled
-// up (the minimum precursor purity, the normalization). One assignment holds for every plex of the search. Entered in
+// Replicate, whether it is a reference channel such as a pool or bridge), and how the reporter ions are rolled up (the
+// minimum precursor purity, the normalization, the quantity: intensities or S/N). One assignment holds for every plex of the search. Entered in
 // the Quantification card of New search, kept with the search (`OpenResult.channels`, `search.json`), and changed
 // after the search in the Samples tab (the search folder's `channels.json`, CHANNELS_FILE). Pure functions, no UI.
 
@@ -23,7 +23,15 @@ export type ChannelDesign = {
   minPurity?: number
   /** Median normalization of the channels (missing: on). */
   normalize?: boolean
+  /**
+   * The quantity rolled up: 'sn' the reporter ions' signal-to-noise ratios (used only when every quantified PSM has
+   * them, results/quant.ts); missing: their intensities.
+   */
+  quantity?: 'sn'
 }
+
+/** The quantity of the reporter ions the roll-up sums: their intensities (the default) or their S/N. */
+export type ReporterQuantity = 'intensity' | 'sn'
 
 /** The default minimum precursor purity: at least half of the isolated ions are the precursor's. */
 export const DEFAULT_MIN_PURITY = 0.5
@@ -112,6 +120,9 @@ export function parseMinPurity(text: string): number | undefined | null {
 /** Whether `design` normalizes the channels (the default). */
 export const normalizesChannels = (design: ChannelDesign | null | undefined) => design?.normalize !== false
 
+/** The quantity `design` asks for (the intensities when not set). */
+export const quantityOf = (design: ChannelDesign | null | undefined): ReporterQuantity => (design?.quantity === 'sn' ? 'sn' : 'intensity')
+
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /**
@@ -136,6 +147,7 @@ export function sanitizeChannelDesign(value: unknown): ChannelDesign | undefined
   const design: ChannelDesign = { channels }
   if (typeof value.minPurity === 'number' && value.minPurity >= 0 && value.minPurity <= 1) design.minPurity = value.minPurity
   if (value.normalize === false) design.normalize = false
+  if (value.quantity === 'sn') design.quantity = 'sn'
   return design
 }
 
@@ -145,6 +157,7 @@ export function hasChannelDesign(design: ChannelDesign | null | undefined): bool
   return (
     design.minPurity !== undefined ||
     design.normalize === false ||
+    design.quantity === 'sn' ||
     design.channels.some((c) => c.condition !== undefined || c.replicate !== undefined || c.reference === true)
   )
 }

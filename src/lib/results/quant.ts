@@ -1,6 +1,10 @@
 // The roll-up of an isobaric quantification (TMT, iTRAQ): OpenNuXL gives each PSM the reporter ion intensities of its
 // spectrum (`psms.xl.reporterIntensity`, reporters.ts); this sums them up to peptides, proteins and cross-linked sites.
 //
+// - Quantity: the intensities (default), or the reporter ions' signal-to-noise ratios (`psms.xl.reporterSN`) when the
+//   design asks for them (`ChannelDesign.quantity`) and every PSM quantified by its intensities has an S/N (spectra
+//   with the noise the instrument sampled); else the intensities (`snUnavailable` says why). Everything below is the
+//   same for either: "intensity" is the quantity's value.
 // - Plexes: the files of one measurement of one sample of the design (its fraction group: the fractions of a plex,
 //   `ResolvedRow.fractionGroup`) are one plex. A channel of one plex is one column (`QuantColumn`).
 // - Channels: what the channel design says of them (design/channels.ts): the condition and replicate of the sample in
@@ -18,8 +22,9 @@
 //   of the plex's channels with a value; 1 is average.
 // Computed once per model (the model is built anew when the channel design changes).
 
-import { minPurityOf, normalizesChannels, resolveChannels, type ResolvedChannel } from '../design/channels'
+import { minPurityOf, normalizesChannels, quantityOf, resolveChannels, type ReporterQuantity, type ResolvedChannel } from '../design/channels'
 import { psmPasses, type ResultModel } from './model'
+import { hasReporterSN } from './reporters'
 
 /** Why a PSM is (not) quantified. */
 export const QUANTIFIED = 0
@@ -61,6 +66,17 @@ export type Quant = {
   columns: QuantColumn[]
   minPurity: number
   normalized: boolean
+  /** The quantity rolled up: the reporter ion intensities, or their S/N (only when every quantified PSM has one). */
+  quantity: ReporterQuantity
+  /** Per PSM row × channel: the values of the quantity (`psms.xl.reporterIntensity` or `psms.xl.reporterSN`). */
+  values: Float64Array
+  /**
+   * Whether the roll-up could use the S/N: the search has S/N, and every PSM quantified by its intensities has one
+   * (`snMissing` of them have none).
+   */
+  snAvailable: boolean
+  /** The PSMs quantified by their intensities that have no S/N (spectra without noise data); 0 without S/N at all. */
+  snMissing: number
   /** Per PSM row: QuantStatus. */
   status: Uint8Array
   /** Per PSM row: its plex. */
@@ -133,26 +149,23 @@ function buildQuant(m: ResultModel): Quant {
     )
   }
 
-  // which PSMs are quantified
-  const status = new Uint8Array(ps.count)
-  const psmPlex = new Uint16Array(ps.count)
-  const limits = { peptide: m.psmFdr, xl: m.xlFdr }
-  let quantified = 0
-  for (let i = 0; i < ps.count; i++) {
-    psmPlex[i] = filePlex[ps.file[i]]
-    if (ps.decoy[i] || !psmPasses(m, i, limits)) {
-      status[i] = NOT_COUNTED
-      continue
-    }
-    let signal = 0
-    for (let c = 0; c < nCh; c++) {
-      const v = xl.reporterIntensity[i * nCh + c]
-      if (v > 0) signal += v
-    }
-    if (!(signal > 0)) status[i] = NO_SIGNAL
-    else if (xl.reporterPurity[i] < minPurity) status[i] = LOW_PURITY
-    else quantified++
+  // which PSMs are quantified: by their intensities; by their S/N if the design asks for it and each of those has one
+  const psmPlex = Uint16Array.from({ length: ps.count }, (_, i) => filePlex[ps.file[i]])
+  let status = statusOf(m, xl.reporterIntensity, nCh, minPurity)
+  const withSN = hasReporterSN(xl)
+  let snMissing = 0
+  for (let i = 0; withSN && i < ps.count; i++) {
+    if (status[i] !== QUANTIFIED) continue
+    let known = false
+    for (let c = 0; c < nCh && !known; c++) known = xl.reporterSN[i * nCh + c] === xl.reporterSN[i * nCh + c]
+    if (!known) snMissing++
   }
+  const snAvailable = withSN && snMissing === 0
+  const quantity: ReporterQuantity = quantityOf(m.channels) === 'sn' && snAvailable ? 'sn' : 'intensity'
+  const values = quantity === 'sn' ? xl.reporterSN : xl.reporterIntensity
+  if (quantity === 'sn') status = statusOf(m, values, nCh, minPurity)
+  let quantified = 0
+  for (let i = 0; i < ps.count; i++) if (status[i] === QUANTIFIED) quantified++
 
   // the normalization: per plex and channel, the median log2 intensity of the quantified peptide PSMs (no cross-link,
   // no contaminant); each channel to the mean of the medians of its plex
@@ -164,7 +177,7 @@ function buildQuant(m: ResultModel): Quant {
       if (status[i] !== QUANTIFIED || xl.isXL[i] || m.peptide.contaminant[ps.peptide[i]]) continue
       normalizedBy[psmPlex[i]]++
       for (let c = 0; c < nCh; c++) {
-        const v = xl.reporterIntensity[i * nCh + c]
+        const v = values[i * nCh + c]
         if (v > 0) logs[psmPlex[i] * nCh + c].push(Math.log2(v))
       }
     }
@@ -185,6 +198,10 @@ function buildQuant(m: ResultModel): Quant {
     columns,
     minPurity,
     normalized,
+    quantity,
+    values,
+    snAvailable,
+    snMissing,
     status,
     psmPlex,
     factors,
@@ -218,14 +235,39 @@ function buildQuant(m: ResultModel): Quant {
   return quant
 }
 
+/**
+ * The QuantStatus of each PSM with the reporter ion values `values` (rows × `nCh`): not counted (a decoy, beyond the
+ * search's cutoffs), no signal (no value above 0), a precursor purity below `minPurity`, else quantified.
+ */
+function statusOf(m: ResultModel, values: Float64Array, nCh: number, minPurity: number): Uint8Array {
+  const ps = m.tables.psms
+  const status = new Uint8Array(ps.count)
+  const limits = { peptide: m.psmFdr, xl: m.xlFdr }
+  for (let i = 0; i < ps.count; i++) {
+    if (ps.decoy[i] || !psmPasses(m, i, limits)) {
+      status[i] = NOT_COUNTED
+      continue
+    }
+    let signal = 0
+    for (let c = 0; c < nCh; c++) {
+      const v = values[i * nCh + c]
+      if (v > 0) signal += v
+    }
+    if (!(signal > 0)) status[i] = NO_SIGNAL
+    else if (ps.xl.reporterPurity[i] < minPurity) status[i] = LOW_PURITY
+    else status[i] = QUANTIFIED
+  }
+  return status
+}
+
 function emptyRollup(rows: number, nCol: number): Rollup {
   return { sum: new Float64Array(rows * nCol).fill(NaN), relative: new Float64Array(rows * nCol).fill(NaN), psms: new Uint32Array(rows) }
 }
 
-/** The normalized intensity of PSM `i` in channel `c` (0 for none). */
-export function normalizedIntensity(m: ResultModel, q: Quant, i: number, c: number): number {
+/** The normalized intensity (or S/N: the roll-up's quantity) of PSM `i` in channel `c` (0 for none). */
+export function normalizedIntensity(_m: ResultModel, q: Quant, i: number, c: number): number {
   const nCh = q.channels.length
-  const v = m.tables.psms.xl.reporterIntensity[i * nCh + c]
+  const v = q.values[i * nCh + c]
   return v > 0 ? v * q.factors[q.psmPlex[i] * nCh + c] : 0
 }
 
@@ -329,10 +371,26 @@ export function statusText(q: Quant, i: number): string | null {
     case NOT_COUNTED:
       return 'Not quantified: a decoy, or beyond the search’s cutoffs.'
     case NO_SIGNAL:
-      return 'Not quantified: the spectrum has no reporter ion signal.'
+      return q.quantity === 'sn' ? 'Not quantified: the spectrum has no reporter ion S/N above 0.' : 'Not quantified: the spectrum has no reporter ion signal.'
     case LOW_PURITY:
       return `Not quantified: its precursor purity is below ${q.minPurity}.`
     default:
       return null
   }
+}
+
+/** The name of the roll-up's quantity: "intensity" / "intensities", or "S/N" for both. */
+export function quantityName(q: Pick<Quant, 'quantity'>, plural = false): string {
+  return q.quantity === 'sn' ? 'S/N' : plural ? 'intensities' : 'intensity'
+}
+
+/**
+ * Why the roll-up cannot use the reporter ions' S/N (a sentence), or null when it can: the search has no S/N, or some
+ * quantified PSMs have none (their spectra carry no noise data).
+ */
+export function snUnavailable(q: Pick<Quant, 'snAvailable' | 'snMissing'>): string | null {
+  if (q.snAvailable) return null
+  if (q.snMissing > 0)
+    return `${q.snMissing === 1 ? 'One quantified PSM has' : `${q.snMissing.toLocaleString('en-US')} quantified PSMs have`} no S/N (spectra without the noise the instrument sampled), so the roll-up sums the intensities.`
+  return 'The search has no reporter ion S/N: its spectra carry no noise data (Thermo Orbitrap .raw files have it, mzML files only when converted with the noise arrays).'
 }

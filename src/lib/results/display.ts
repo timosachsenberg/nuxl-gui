@@ -119,6 +119,11 @@ export function formatSN(x: number): string {
   return Math.abs(x) < 100 ? x.toFixed(1) : counts.format(Math.round(x))
 }
 
+/** A value of the reporter ion roll-up's quantity in a cell: an intensity (`formatIntensity`) or an S/N (`formatSN`). */
+export function formatQuantity(x: number, quantity: 'intensity' | 'sn'): string {
+  return quantity === 'sn' ? formatSN(x) : formatIntensity(x)
+}
+
 /** A relative value of the reporter ion roll-up (1 is average): two decimals ("1.23"); NaN is "–". */
 export function formatRelative(x: number): string {
   return x === x ? x.toFixed(2) : '–'

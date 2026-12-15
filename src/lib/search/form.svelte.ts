@@ -432,7 +432,7 @@ class SearchForm {
   }
 
   /** Sets an option of the roll-up (`undefined`: the default). */
-  setChannelOption(option: 'minPurity' | 'normalize', value: number | boolean | undefined) {
+  setChannelOption(option: 'minPurity' | 'normalize' | 'quantity', value: ChannelDesign['minPurity' | 'normalize' | 'quantity']) {
     const next: ChannelDesign = { ...this.channelDesign }
     if (value === undefined) delete next[option]
     else (next as Record<string, unknown>)[option] = value

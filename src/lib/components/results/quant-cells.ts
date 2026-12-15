@@ -1,5 +1,5 @@
 // The cells of the roll-up of an isobaric quantification (results/quant.ts) in the Peptides and Proteins tables: per
-// channel and plex the relative value, the summed normalized intensity or the raw one ("reporter:<key>"), and the
+// channel and plex the relative value, the summed normalized intensity (or S/N) or the raw one ("reporter:<key>"), and the
 // quantified PSMs ("quantPsms"); and those of a label-free quantification (results/lfq.ts): per sample column the
 // normalized or raw MS1 intensity ("lfq:<s>"), and the quantified precursor ions ("lfqIons"). What they show is the
 // display setting `quantValues` (results/quant-values.ts); the tooltip has all of them. With the display setting
@@ -7,10 +7,10 @@
 // (results/quant-bars.ts); without `quantNumbers` only the bar, in a narrow column (table-columns.ts).
 
 import { displaySettings } from '$lib/format/settings.svelte'
-import { formatCount, formatIntensity, formatRelative } from '$lib/results/display'
+import { formatCount, formatIntensity, formatQuantity, formatRelative } from '$lib/results/display'
 import type { ResultModel } from '$lib/results/model'
 import { lfqColumnOf, lfqOf } from '$lib/results/lfq'
-import { quantOf } from '$lib/results/quant'
+import { quantityName, quantOf } from '$lib/results/quant'
 import { barFraction, conditionColor, conditionOrder, rowMaxima } from '$lib/results/quant-bars'
 import { rawOf } from '$lib/results/quant-values'
 import { reporterChannelOf } from '$lib/results/reporters'
@@ -33,7 +33,8 @@ export function quantCells(m: ResultModel, level: 'peptides' | 'proteins', id: s
   const mode = displaySettings.quantValues
   const raw = rawOf(r.sum, q.factors)
   const shown = { relative: r.relative, normalized: r.sum, raw }[mode]
-  const format = mode === 'relative' ? formatRelative : formatIntensity
+  const quantity = (x: number) => formatQuantity(x, q.quantity)
+  const format = mode === 'relative' ? formatRelative : quantity
   const value = (k: number) => shown[k * n + col]
   const color = conditionColor(conditionOrder(q.channels.map((c) => c.condition)), column.condition)
   return {
@@ -46,9 +47,9 @@ export function quantCells(m: ResultModel, level: 'peptides' | 'proteins', id: s
       const sum = r.sum[k * n + col]
       if (sum !== sum) return `${name}: no quantified PSM in this plex`
       const parts = [`${formatRelative(r.relative[k * n + col])} relative`]
-      if (q.normalized) parts.push(`${formatIntensity(sum)} normalized`)
-      parts.push(`${formatIntensity(raw[k * n + col])} raw${q.normalized ? '' : ' (not normalized)'}`)
-      return `${name}: ${parts.join(' · ')} (the summed intensities)`
+      if (q.normalized) parts.push(`${quantity(sum)} normalized`)
+      parts.push(`${quantity(raw[k * n + col])} raw${q.normalized ? '' : ' (not normalized)'}`)
+      return `${name}: ${parts.join(' · ')} (the summed ${quantityName(q, true)})`
     },
   }
 }

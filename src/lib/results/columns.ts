@@ -12,7 +12,7 @@ import { baseName, fractionsOf, psmFractionNumber, type Level, type PeptideCount
 import { firstOccurrence, occurrences, peptideSite, positionText, proteinSites, psmSite, rangeSortKey, siteSortKey, siteText } from './positions'
 import { proteinXlSites } from './protein'
 import { lfqColumn, lfqColumnOf, lfqId, lfqOf } from './lfq'
-import { quantOf } from './quant'
+import { quantityName, quantOf } from './quant'
 import { rawOf } from './quant-values'
 import { hasReporterSN, reporterChannelOf, reporterId, reportersColumn, reporterSNChannelOf, reporterSNColumn, reporterSNId } from './reporters'
 
@@ -228,8 +228,8 @@ export function columnDef(m: ResultModel, level: Level, id: string): ColumnDef |
 
 /**
  * The roll-up of an isobaric quantification on the Peptides and Proteins levels (quant.ts): "reporter:<key>" the
- * relative value of a channel of a plex, "reporterSum:<key>" its summed (normalized) intensity, "reporterRaw:<key>" the
- * sum before the normalization (quant-values.ts), "quantPsms" the quantified PSMs. Undefined for another id, or without quantification.
+ * relative value of a channel of a plex, "reporterSum:<key>" its summed (normalized) intensity or S/N (the roll-up's
+ * quantity), "reporterRaw:<key>" the sum before the normalization (quant-values.ts), "quantPsms" the quantified PSMs. Undefined for another id, or without quantification.
  */
 function quantColumnDef(m: ResultModel, level: 'peptides' | 'proteins', id: string): ColumnDef | undefined {
   const q = quantOf(m)
@@ -245,9 +245,10 @@ function quantColumnDef(m: ResultModel, level: 'peptides' | 'proteins', id: stri
   const { label, condition } = q.columns[col]
   // "EGF 1 (127N)"; a channel without a condition is named by itself ("127N", with several plexes "127N · plex 1")
   const header = condition === null ? label : `${label} (${q.channels[q.columns[col].channel].channel})`
-  if (raw) return num(`${header} raw intensity`, (m, k) => rawOf(rollup(m).sum, quantOf(m)!.factors)[k * n + col])
+  const quantity = quantityName(q)
+  if (raw) return num(`${header} raw ${quantity}`, (m, k) => rawOf(rollup(m).sum, quantOf(m)!.factors)[k * n + col])
   return sum
-    ? num(`${header} intensity`, (m, k) => rollup(m).sum[k * n + col])
+    ? num(`${header} ${quantity}`, (m, k) => rollup(m).sum[k * n + col])
     : num(header, (m, k) => rollup(m).relative[k * n + col])
 }
 

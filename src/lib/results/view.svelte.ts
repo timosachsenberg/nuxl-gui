@@ -303,7 +303,7 @@ export class ResultsView {
   }
 
   /** Sets an option of the roll-up (`undefined`: the default). */
-  setChannelOption(option: 'minPurity' | 'normalize', value: number | boolean | undefined): void {
+  setChannelOption(option: 'minPurity' | 'normalize' | 'quantity', value: ChannelDesign['minPurity' | 'normalize' | 'quantity']): void {
     const next: ChannelDesign = { ...this.channelEdit }
     if (value === undefined) delete next[option]
     else (next as Record<string, unknown>)[option] = value
