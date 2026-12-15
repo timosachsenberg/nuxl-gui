@@ -3,9 +3,10 @@
   // normalized intensity relative to the plex's reference channels (else to the mean of its channels), with a rule at 1.
   // The bars are coloured by the channel's condition (the series colours in the order the conditions first appear;
   // grey without one), named at the left ("127N · EGF 1") and valued at their end; a legend names the conditions.
-  // Hovering a row gives the raw and normalized intensities. Below: whether the PSM counts for the roll-up, and why not.
+  // Hovering a row gives the raw and normalized intensities (and S/N, where the spectrum has one; the bars are of the
+  // roll-up's quantity, intensity or S/N). Below: whether the PSM counts for the roll-up, and why not.
   import { hBarPath, fitText } from '$lib/format/chart'
-  import { formatIntensity, formatRelative } from '$lib/results/display'
+  import { formatIntensity, formatQuantity, formatRelative, formatSN } from '$lib/results/display'
   import type { ResultModel } from '$lib/results/model'
   import { normalizedIntensity, psmRelative, quantOf, statusText } from '$lib/results/quant'
   import { px, textWidth } from '$lib/psm/plot'
@@ -33,7 +34,8 @@
           name: c.condition === null ? c.channel : `${c.channel} · ${c.label}`,
           channel: c,
           value: relative[k],
-          raw: xl.reporterIntensity[row * q.channels.length + k],
+          intensity: xl.reporterIntensity[row * q.channels.length + k],
+          sn: xl.reporterSN.length > 0 ? xl.reporterSN[row * q.channels.length + k] : NaN,
           normalized: normalizedIntensity(model, q, row, k),
         }))
       : [],
@@ -61,7 +63,8 @@
     return [
       `${formatRelative(it.value)} relative`,
       `${it.channel.channel}${it.channel.condition === null ? '' : ` · ${it.channel.label}`}${it.channel.reference ? ' (reference)' : ''}`,
-      `intensity ${formatIntensity(it.raw)}${q?.normalized ? `, normalized ${formatIntensity(it.normalized)}` : ''}`,
+      `intensity ${formatIntensity(it.intensity)}${q?.normalized && q.quantity === 'intensity' ? `, normalized ${formatIntensity(it.normalized)}` : ''}`,
+      ...(it.sn === it.sn ? [`S/N ${formatSN(it.sn)}${q?.normalized && q.quantity === 'sn' ? `, normalized ${formatQuantity(it.normalized, 'sn')}` : ''}`] : []),
     ]
   }
 </script>
@@ -71,7 +74,7 @@
     <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
       <h3 class="text-[13px] font-semibold">Reporter ions</h3>
       <span class="text-xs text-muted-foreground tabular-nums">
-        {q.normalized ? 'Normalized, ' : ''}relative to {q.channels.some((c) => c.reference) ? 'the reference channels' : 'their mean'}{#if purity === purity}{` · purity ${purity.toFixed(2)}`}{/if}
+        {q.quantity === 'sn' ? 'S/N, ' : ''}{q.normalized ? (q.quantity === 'sn' ? 'normalized, ' : 'Normalized, ') : ''}relative to {q.channels.some((c) => c.reference) ? 'the reference channels' : 'their mean'}{#if purity === purity}{` · purity ${purity.toFixed(2)}`}{/if}
       </span>
     </div>
     {#if conditions.length > 1}
@@ -97,7 +100,7 @@
           class="block"
           {onpointermove}
           onpointerleave={() => (hover = null)}>
-          <title id="{uid}-title">Reporter ion intensities of the PSM, relative, per channel</title>
+          <title id="{uid}-title">Reporter ion {q.quantity === 'sn' ? 'S/N' : 'intensities'} of the PSM, relative, per channel</title>
           {#if hover !== null}<rect x="0" y={4 + hover * rowHeight} {width} height={rowHeight} fill="var(--plot-band)" />{/if}
           <line x1={x0} x2={x0} y1="4" y2={height - 18} stroke="var(--plot-axis)" stroke-width="1" />
           <line x1={px(xOf(1))} x2={px(xOf(1))} y1="4" y2={height - 18} stroke="var(--plot-zero)" stroke-width="1" stroke-dasharray="3 3" />

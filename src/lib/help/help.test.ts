@@ -19,6 +19,14 @@ describe('the help', () => {
     const rollup = helpSections.flatMap((s) => s.items).find((i) => i.term === 'Reporter ions: roll-up')
     expect(rollup?.text).toContain('median log2 intensity')
     expect(rollup?.text).toContain('relative to the reference channels')
+    expect(rollup?.text).toContain('sum the S/N instead of the intensities')
+  })
+
+  it('says where the reporter S/N comes from and what its option does', () => {
+    const quant = helpSections.flatMap((s) => s.items).find((i) => i.term === 'Quantification: isobaric labels')
+    expect(quant?.text).toContain('signal-to-noise ratio (S/N)')
+    expect(quant?.text).toContain('never 0')
+    expect(quant?.text).toContain('isobaric:sn_subtract_baseline')
   })
 
   it('says how the MS1 intensities are rolled up', () => {

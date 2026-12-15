@@ -99,6 +99,13 @@ export type CrossLinkColumns = {
    * normalized. NaN: the spectrum was not quantified (no MS3 spectrum, a scan window that misses reporter ions)
    */
   reporterIntensity: Float64Array
+  /**
+   * The signal-to-noise ratios of the reporter ions (isobaric_sn_<channel>), as `reporterIntensity`: S/N of the
+   * (isotope corrected) intensity to the noise the instrument sampled (Thermo Orbitrap), less its baseline unless
+   * the search set isobaric:sn_subtract_baseline false. NaN: unknown (a spectrum without noise data, or not
+   * quantified), never 0. Empty (length 0) when no PSM of the search has one (reporters.ts `hasReporterSN`)
+   */
+  reporterSN: Float64Array
   /** The precursor purity of the spectrum (isobaric_purity, 0 to 1); NaN: unknown or not quantified */
   reporterPurity: Float64Array
   /**

@@ -15,7 +15,7 @@ import { CHANNEL_DELAY, ResultsView, type CurationStore } from './view.svelte'
 
 const CHANNELS = ['126', '127', '128']
 
-function result(channels?: ChannelDesign): OpenResult {
+function result(channels?: ChannelDesign, sn = false): OpenResult {
   const tables = makeTables({
     files: ['plex.mzML'],
     reporterChannels: CHANNELS,
@@ -28,7 +28,7 @@ function result(channels?: ChannelDesign): OpenResult {
       { peptide: 0, reporters: [100, 200, 300], purity: 0.9 },
       { peptide: 0, reporters: [100, 200, 300], purity: 0.4 },
       { peptide: 1, site: 0, reporters: [10, 10, 40], purity: 0.9 },
-    ],
+    ].map((p) => (sn ? { ...p, sn: p.reporters.map((v) => v / 4) } : p)),
   })
   return {
     id: 'r1',
@@ -137,6 +137,21 @@ describe('the roll-up in the tables and the CSV', () => {
     // with a condition, the channel follows it
     const named = new ResultsView(result({ channels: [{ channel: '127', condition: 'EGF' }] })).model
     expect(toCsv(named, 'peptides', Uint32Array.of(0), ['reporter:127'], all).split('\n')[0]).toBe('\ufeffEGF 1 (127)')
+  })
+
+  it('with the S/N as the quantity: the sums are of the S/N, and say so', () => {
+    const all = { ...defaultFilters(), maxQ: 1, maxXlQ: 1 }
+    const m = new ResultsView(result({ channels: [{ channel: '128', reference: true }], normalize: false, quantity: 'sn' }, true)).model
+    expect(quantOf(m)!.quantity).toBe('sn')
+    expect(toCsv(m, 'proteins', Uint32Array.of(0), ['accession', 'reporters'], all)).toBe(
+      '\ufeffAccession,126,126 S/N,127,127 S/N,128,128 S/N\n' + 'P1,0.3333333333333333,25,0.6666666666666666,50,1,75\n',
+    )
+    const spec = columnSpecs(m, 'proteins').find((c) => c.id === 'reporter:126')!
+    expect(spec.title).toContain('reporter ion S/N')
+    // asked for, but the search has none: the intensities
+    const without = new ResultsView(result({ channels: [], normalize: false, quantity: 'sn' })).model
+    expect(quantOf(without)!.quantity).toBe('intensity')
+    expect(toCsv(without, 'peptides', Uint32Array.of(0), ['reporterSum:126'], all).split('\n')[0]).toBe('\ufeff126 intensity')
   })
 })
 

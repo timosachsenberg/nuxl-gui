@@ -158,4 +158,53 @@ describe('reporter ion columns (isobaric quantification)', () => {
     expect(columnDef(m, 'peptides', 'reporter:126')).toBeUndefined()
     expect(expandColumns(m, 'psms', ['qValue', 'reporters'])).toEqual(['qValue', 'reporter:126', 'reporter:127N'])
   })
+
+  it('no S/N columns when no PSM has an S/N (spectra without noise data)', () => {
+    const m = withReporters()
+    expect(ids(columnSpecs(m, 'psms')).filter((id) => id.startsWith('reporterSN'))).toEqual([])
+    expect(columnDef(m, 'psms', 'reporterSN:126')).toBeUndefined()
+    expect(expandColumns(m, 'psms', ['reporterSN'])).toEqual([])
+  })
+
+  const withSN = () => {
+    const tables = sampleTables()
+    const n = tables.psms.count
+    tables.psms.xl.reporterChannels = ['126', '127N']
+    tables.psms.xl.reporterIntensity = Float64Array.from({ length: n * 2 }, (_, k) => k * 10)
+    // PSM 0 without S/N (unknown), the others with
+    tables.psms.xl.reporterSN = Float64Array.from({ length: n * 2 }, (_, k) => (k < 2 ? NaN : k / 2))
+    tables.psms.xl.reporterPurity = new Float64Array(n).fill(0.9)
+    return buildModel(tables, sampleDesign(), { showTechReplicates: false, ...cutoffs })
+  }
+
+  it('S/N: one column per channel after the intensities, grouped, shown at first, hidden together, in the CSV', () => {
+    const m = withSN()
+    const specs = columnSpecs(m, 'psms')
+    const list = ids(specs)
+    expect(list.slice(list.indexOf('qValue'), list.indexOf('qValue') + 6)).toEqual([
+      'qValue', 'reporter:126', 'reporter:127N', 'reporterSN:126', 'reporterSN:127N', 'reporterPurity',
+    ])
+    const sn = specs.filter((s) => s.id.startsWith('reporterSN:'))
+    expect(sn.map((s) => [s.header, s.group, s.sortKey, s.csv, s.optional])).toEqual([
+      ['126', 'Reporter S/N', 'reporterSN:126', ['reporterSN:126'], undefined],
+      ['127N', 'Reporter S/N', 'reporterSN:127N', ['reporterSN:127N'], undefined],
+    ])
+    expect(defaultHidden(specs, m).some((id) => id.startsWith('reporterSN'))).toBe(false)
+    // "reporterSN" hides the S/N columns, not the intensities; "reporters" the intensities, not the S/N
+    expect(ids(visibleSpecs(specs, ['reporterSN'])).filter((id) => id.startsWith('reporter'))).toEqual(['reporter:126', 'reporter:127N', 'reporterPurity'])
+    expect(ids(visibleSpecs(specs, ['reporters'])).filter((id) => id.startsWith('reporter'))).toEqual(['reporterSN:126', 'reporterSN:127N', 'reporterPurity'])
+    expect(csvColumns(visibleSpecs(specs, []))).toEqual(expect.arrayContaining(['reporter:127N', 'reporterSN:126', 'reporterSN:127N']))
+  })
+
+  it('S/N: the values of a channel, NaN where unknown', () => {
+    const m = withSN()
+    const c126 = columnDef(m, 'psms', 'reporterSN:126')!
+    const c127 = columnDef(m, 'psms', 'reporterSN:127N')!
+    expect([c126.header, c127.header]).toEqual(['Reporter 126 S/N', 'Reporter 127N S/N'])
+    expect([c126.number!(m, 0, undefined as never), c127.number!(m, 0, undefined as never)]).toEqual([NaN, NaN])
+    expect([c126.number!(m, 1, undefined as never), c127.number!(m, 1, undefined as never)]).toEqual([1, 1.5])
+    expect(columnDef(m, 'psms', 'reporterSN:128')).toBeUndefined()
+    expect(columnDef(m, 'peptides', 'reporterSN:126')).toBeUndefined()
+    expect(expandColumns(m, 'psms', ['reporters', 'reporterSN'])).toEqual(['reporter:126', 'reporter:127N', 'reporterSN:126', 'reporterSN:127N'])
+  })
 })

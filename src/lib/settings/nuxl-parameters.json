@@ -232,6 +232,19 @@
   "min": 0
  },
  {
+  "name": "isobaric:sn_subtract_baseline",
+  "value": "true",
+  "type": "string",
+  "description": "Signal-to-noise ratio of a reporter ion ('isobaric_sn_<channel>', for spectra with the noise sampled by the instrument, e.g. Thermo Orbitrap): subtract the baseline sampled by the instrument from the reporter intensity before dividing by the noise, (I - B) / N, as Thermo defines it ('false': I / N).",
+  "tags": [
+   "advanced"
+  ],
+  "validStrings": [
+   "true",
+   "false"
+  ]
+ },
+ {
   "name": "lfq:enabled",
   "value": "false",
   "type": "string",

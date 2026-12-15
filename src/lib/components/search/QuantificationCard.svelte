@@ -4,8 +4,8 @@
   // (of its MS3 spectrum for SPS-MS3 data), which the PSM table shows per channel. Choosing a method sets only that:
   // the label's modifications are the user's search settings. The card shows how each is in the search (fixed or
   // variable) and adds those in neither list as fixed, never a fixed copy of a variable one (a label on lysine is
-  // variable where a cross-link can occupy the lysine). The reporter m/z tolerance and the intensity threshold are in
-  // the "All parameters" dialog (advanced). With a method, the channel table says which sample each channel holds
+  // variable where a cross-link can occupy the lysine). The reporter m/z tolerance, the intensity threshold and the S/N's
+  // baseline subtraction (`isobaric:sn_subtract_baseline`) are in the "All parameters" dialog (advanced). With a method, the channel table says which sample each channel holds
   // (ChannelTable; kept with the search, changeable in the results' Samples tab), for the roll-up to peptides,
   // proteins and cross-linked sites. Label-free (`lfq:enabled`): OpenNuXL quantifies the precursor of each PSM in the
   // MS1 spectra (FeatureFinderIdentification), which the results roll up per sample; its settings are in "All
@@ -53,8 +53,9 @@
           {#if type === 'none'}
             For TMT or iTRAQ labelled samples: the reporter ion intensities of each PSM, in the PSM table.
           {:else}
-            The reporter ion intensities of each PSM (from the MS3 spectra for SPS-MS3 data), one column per channel in the
-            PSM table, rolled up to peptides, proteins and cross-linked sites by the channels below.
+            The reporter ion intensities of each PSM (from the MS3 spectra for SPS-MS3 data; with the instrument's noise data,
+            e.g. Thermo Orbitrap .raw, also their S/N), one column per channel in the PSM table, rolled up to peptides,
+            proteins and cross-linked sites by the channels below.
           {/if}
         </p>
       </div>

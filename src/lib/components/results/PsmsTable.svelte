@@ -11,9 +11,9 @@
   import { siteName } from '$lib/results/columns'
   import { ACCEPTED, MARK_NAMES, REJECTED } from '$lib/results/curation'
   import { psmSite } from '$lib/results/positions'
-  import { reporterChannelOf } from '$lib/results/reporters'
+  import { reporterChannelOf, reporterSNChannelOf } from '$lib/results/reporters'
   import { NO_FRACTION, baseName, psmFractionNumber } from '$lib/results/model'
-  import { formatIntensity, formatQCompact, formatQValue, formatScore, spectrumLabel } from '$lib/results/display'
+  import { formatIntensity, formatQCompact, formatQValue, formatScore, formatSN, spectrumLabel } from '$lib/results/display'
   import type { LevelState, ResultsView } from '$lib/results/view.svelte'
   import { adductTitle, fdrGroupLabel, fixed, signed, siteScoreText, tableColumns, type CellDef } from './cells'
   import DataTable from './DataTable.svelte'
@@ -161,6 +161,13 @@
           const n = xl.reporterChannels.length
           const value = (i: number) => xl.reporterIntensity[i * n + c]
           return { cell: (i) => formatIntensity(value(i)), placeholder: (i) => value(i) !== value(i) }
+        }
+        // its signal-to-noise ratio ("reporterSN:<channel>"; only for a search with S/N)
+        const s = xl.reporterSN.length > 0 ? xl.reporterChannels.indexOf(reporterSNChannelOf(id) ?? '') : -1
+        if (s >= 0) {
+          const n = xl.reporterChannels.length
+          const value = (i: number) => xl.reporterSN[i * n + s]
+          return { cell: (i) => formatSN(value(i)), placeholder: (i) => value(i) !== value(i) }
         }
         return { cell: () => '' }
       }

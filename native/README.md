@@ -173,13 +173,21 @@ labels like `y5+UU+`, `b3+pUp-H2O+`, which `nuxl-theoretical.ts` computes). Deve
 `isobaric:isotope_correction`, `isobaric:reporter_mass_shift`, `isobaric:min_reporter_intensity`; the reporter ion
 intensities `isobaric_intensity_<channel>` and the purity `isobaric_purity` on every hit), which the search form's
 Quantification card sets and the PSM table shows; a reporter peak counts only for the channel it is closest to
-(TMT 32/35plex channels are closer together than the default `isobaric:reporter_mass_shift`). The current pin
-(develop `43f0b6b`) adds OpenMS#11207: OpenNuXL's label-free quantification (`lfq:enabled`, `lfq:mz_window`,
+(TMT 32/35plex channels are closer together than the default `isobaric:reporter_mass_shift`). Develop `43f0b6b` added OpenMS#11207: OpenNuXL's label-free quantification (`lfq:enabled`, `lfq:mz_window`,
 `lfq:peak_width`, `lfq:mapping_tolerance`, `lfq:n_isotopes`; FeatureFinderIdentification on the MS1 spectra, with
 `lfq_intensity`, `lfq_precursor` and `lfq_feature` on the quantified hits), and OpenMS#11081: Unimod 17:02:2026
 (UnimodXMLHandler skips the b/c/x/z-type-ion records and reads a terminal site with position "Anywhere" as a terminal
-modification; `scripts/chemistry-table.mjs` and `scripts/unimod-table.mjs` do the same). CI checks the commit out of
-OpenMS/OpenMS; it never builds from local state.
+modification; `scripts/chemistry-table.mjs` and `scripts/unimod-table.mjs` do the same).
+The current pin (develop `b6a13d6`) adds OpenMS#11246: OpenNuXL's reporter ion signal-to-noise ratios: with
+`isobaric:type`, every hit of a spectrum that carries the noise the instrument sampled (Thermo Orbitrap: a `.raw`, which
+OpenNuXL then reads natively with its noise arrays, or an mzML converted with them) gets `isobaric_sn_<channel>`, one
+per channel, isotope corrected like the intensities; spectra without usable noise data get none (unknown, never 0).
+The new advanced `isobaric:sn_subtract_baseline` (default `true`: (I − B) / N with the sampled baseline B; `false`:
+I / N), which the shim lets through and `nuxl-parameters.json` lists (generated from that change). The PSM table shows
+the S/N per channel, and the Samples tab's channel table can roll up the S/N instead of the intensities. It also brings
+develop's Percolator fixes (OpenMS#11234, #11238, #11239, #11245) and the PSM FDR that skips identifications without
+hits (OpenMS#11223), which OpenNuXL's in-process rescoring and FDR use. CI checks the commit out of OpenMS/OpenMS; it never
+builds from local state.
 
 ## Bundling OpenNuXL
 

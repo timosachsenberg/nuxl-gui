@@ -21,7 +21,7 @@ OpenNuXL's options and outputs are those of OpenMS `develop` (pinned in `native/
 | Rescoring | Percolator + PeptDeep | Percolator (built into OpenMS, in OpenNuXL's process: `-percolator_backend builtin`, OpenMS#10843); OpenNuXL skips it below 1000 PSMs |
 | Decoys | ProSE's | always OpenNuXL's own (prefix `DECOY_`): its FDR, filtered outputs and Percolator exist only with them, so a database's own decoys are left out of `database.fasta` (with a note) |
 | Settings | enzyme, tolerances, modifications, FDR, ... | the same plus the **NuXL preset** (cross-linking protocol: RNA-UV (U), DNA-UV, RNA-DEB, ...), the longest nucleotide adduct (`NuXL:length`), scoring (`fast`/`slow`), cross-link FDR, isobaric labels (TMT, iTRAQ: `isobaric:type`), label-free quantification (`lfq:enabled`) |
-| Results | proteins, peptides, PSMs, QC, open-search panels | the same levels, each PSM marked **cross-link or peptide**, with its **adduct**, its **cross-linked residue** (localization) and NuXL's own fragment annotation, and with isobaric labels the reporter ion intensity of each channel, rolled up to peptides, proteins and cross-linked sites, and label-free the MS1 intensity of each PSM, per sample for peptides, proteins and cross-linked sites; Proteins show the cross-linked sites |
+| Results | proteins, peptides, PSMs, QC, open-search panels | the same levels, each PSM marked **cross-link or peptide**, with its **adduct**, its **cross-linked residue** (localization) and NuXL's own fragment annotation, and with isobaric labels the reporter ion intensity (and, with the instrument's noise data, S/N) of each channel, rolled up to peptides, proteins and cross-linked sites, and label-free the MS1 intensity of each PSM, per sample for peptides, proteins and cross-linked sites; Proteins show the cross-linked sites |
 | PSM view | observed vs PeptDeep prediction | observed peaks (the QPX mz view of each run, which OpenNuXL writes with `-out_qpx`, as ProSE its own; any kind of input) with NuXL's annotation (shifted ions, marker ions); mirror against the theoretical b/y ions |
 
 The inputs in New search (`src/lib/search/files.ts`, `form.svelte.ts`): "Add files" opens a file dialog for mzML
@@ -232,19 +232,32 @@ The reading of the spectra is the reader's load, whichever it is: `loading mzML`
   `xl.reporterChannels`, the intensities row-major in `xl.reporterIntensity` (NaN: the spectrum was not quantified)
   and the purity in `xl.reporterPurity`. The PSM table has one column per channel (`reporter:<channel>`, grouped under
   "Reporter ions", hidden together from the Columns menu) and the purity (hidden at first); the CSV export writes
-  them;
+  them. Spectra with the noise the instrument sampled (Thermo Orbitrap: a `.raw` read natively, or mzML converted with
+  the noise arrays) also give every hit the signal-to-noise ratio of each reporter ion (`isobaric_sn_<channel>`,
+  isotope corrected like the intensities; (I − B) / N with the sampled baseline B, or I / N with the advanced
+  `isobaric:sn_subtract_baseline` false, which the shim lets through); spectra without get none (unknown, never 0).
+  The reader keeps them in `xl.reporterSN`, row-major as the intensities, NaN where a PSM has none, empty when no PSM
+  of the search has one (`hasReporterSN`). Only then the PSM table has one S/N column per channel after the
+  intensities (`reporterSN:<channel>`, grouped under "Reporter S/N", shown at first, hidden together from the Columns
+  menu's "Reporter ion S/N"; in the CSV "Reporter 126 S/N");
 - the channel design (`design/channels.ts`): per channel its condition, replicate (numbered per condition where left
-  empty) and whether it is a reference, the minimum precursor purity (0.5) and whether to normalize (on). The search
+  empty) and whether it is a reference, the minimum precursor purity (0.5), whether to normalize (on) and the quantity
+  (`quantity: 'sn'`: the reporter ions' S/N; missing: their intensities). The search
   form's Quantification card has the channel table (`ChannelTable.svelte`, the channels of `isobaric:type`,
   `settings/isobaric.ts`; a pasted column fills the cells below); the search keeps it in `search.json`
   (`SearchRecord.channels`; the front end's only: OpenNuXL does not take it). The results' Samples tab edits it after
   the search: the edits go, debounced, to the search folder's `channels.json` (`{schema: 1, design}`; Rust
   `save_channels`), which wins over `search.json` when the search opens; "Back to the search's channels" goes back.
+  The quantity is a switch of the Samples tab's channel table only ("Sum the S/N, not the intensities"): only the
+  results tell whether the S/N is there.
   Without SDRF: a multiplexed SDRF stays one row per file (§6);
 - the roll-up (`results/quant.ts`, computed once per model; the model is built anew when the channel design changes):
   a plex is a sample's fraction group, its columns its channels (`reporter:126` with one plex, else
-  `reporter:<plex>/126`). Quantified are the target PSMs within the cutoffs with a signal and a purity at least the
-  minimum (no purity: counted). Normalization: per plex and channel the median log2 intensity of the quantified
+  `reporter:<plex>/126`). The quantity is the reporter ion intensities, or their S/N when the design asks for it and
+  every PSM quantified by its intensities has one (`Quant.snAvailable`; else the intensities, and the switch is
+  disabled with the reason, `snUnavailable`: the search has no S/N, or how many quantified PSMs have none); everything
+  below is the same for either (`Quant.values`). Quantified are the target PSMs within the cutoffs with a signal (a
+  value above 0) and a purity at least the minimum (no purity: counted). Normalization: per plex and channel the median log2 intensity of the quantified
   peptide PSMs (no cross-link, no contaminant), each channel scaled to the mean of its plex' medians. Sums of the
   normalized intensities per Peptides row (a cross-link peptide with each adduct a row), per protein (its peptides
   without cross-link, each once) and per cross-linked site (`CrossLinkedSite.rows`); shown relative to the mean of the
@@ -252,7 +265,7 @@ The reading of the spectra is the reader's load, whichever it is: `loading mzML`
   a column per plex and channel (header: the channel's sample, "EGF 1", under its plex's group; in the CSV
   "EGF 1 (127)") and the number of
   quantified PSMs (`quantPsms`), all under the Columns menu's "Reporter ions (relative)"; the CSV writes the relative
-  value and the sum (`reporterSum:<key>`, "EGF 1 (127) intensity"). The PSM view shows the PSM's relative intensities
+  value and the sum (`reporterSum:<key>`, "EGF 1 (127) intensity", with the S/N "EGF 1 (127) S/N"). The PSM view shows the PSM's relative intensities
   as bars coloured by condition (`ReporterBars.svelte`, the categorical colours `--series-1..8` of `app.css`), the
   protein panel the protein's and its sites' (`ProteinQuant.svelte`);
 - label-free quantification (`lfq:enabled`, a switch of the Quantification card; `lfq:mz_window`, `lfq:peak_width`,

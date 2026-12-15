@@ -137,6 +137,8 @@ describe('QuantificationCard', () => {
       ],
       minPurity: 0.7,
     })
+    // the quantity (intensities or S/N) is chosen after the search, in the Samples tab: not here
+    expect(document.getElementById('search-channels-sn')).toBeNull()
     // without a method the search keeps none
     form.setParam('isobaric:type', 'none')
     expect(form.searchChannelDesign()).toBeUndefined()

@@ -6,6 +6,7 @@ import {
   formatQCompact,
   formatQValue,
   formatScore,
+  formatSN,
   naturalKey,
   parseAccession,
   parseDescription,
@@ -92,6 +93,13 @@ describe('cell formats', () => {
     expect(formatScore(-0.0004, 0.01)).toBe('0.000') // rounded first: no "-0.000"
     expect(formatScore(-100, 1)).toBe('–')
     expect(formatScore(NaN, 0.01)).toBe('–')
+  })
+
+  it('formats reporter S/N: one decimal below 100, then rounded with separators; unknown as a dash', () => {
+    expect(formatSN(12.345)).toBe('12.3')
+    expect(formatSN(0.04)).toBe('0.0')
+    expect(formatSN(1234.6)).toBe('1,235')
+    expect(formatSN(NaN)).toBe('–')
   })
 })
 

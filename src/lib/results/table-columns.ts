@@ -8,9 +8,9 @@ import { columnDef } from './columns'
 import { parseDescription, sampleHeader } from './display'
 import type { Level, ResultModel } from './model'
 import { lfqColumn, lfqColumnOf, lfqId, lfqOf } from './lfq'
-import { quantColumnId, quantOf } from './quant'
+import { quantColumnId, quantityName, quantOf } from './quant'
 import { quantSortKey } from './quant-values'
-import { reporterChannelOf, reporterId, reportersColumn } from './reporters'
+import { hasReporterSN, reporterChannelOf, reporterId, reportersColumn, reporterSNChannelOf, reporterSNColumn, reporterSNId } from './reporters'
 
 export type ColumnSpec = {
   id: string
@@ -73,6 +73,18 @@ function reporterSpecs(m: ResultModel): ColumnSpec[] {
   )
 }
 
+/**
+ * The reporter ion S/N columns of an isobaric quantification (PSMs), in the order of the labels; none when no PSM of the
+ * search has an S/N (spectra without the noise the instrument sampled).
+ */
+function reporterSNSpecs(m: ResultModel): ColumnSpec[] {
+  const xl = m.tables.psms.xl
+  if (!hasReporterSN(xl)) return []
+  const title = (c: string) =>
+    `Signal-to-noise ratio of the reporter ion of channel ${c}: its intensity to the noise the instrument sampled (Thermo Orbitrap), as OpenNuXL computes it. “–”: unknown (a spectrum without noise data, or not quantified)`
+  return xl.reporterChannels.map((c) => col(reporterSNId(c), c, 64, 'right', { group: 'Reporter S/N', title: title(c), ariaLabel: `Reporter ${c} S/N` }))
+}
+
 /** The width of a quantity column that shows only its bar (Columns → Numbers off). */
 const BAR_ONLY_WIDTH = 34
 
@@ -85,7 +97,8 @@ function quantSpecs(m: ResultModel, level: 'peptides' | 'proteins'): ColumnSpec[
   const q = quantOf(m)
   if (!q) return []
   const what = level === 'proteins' ? 'its peptides without cross-link (the protein’s amount)' : 'its PSMs'
-  const how = q.normalized ? 'median-normalized reporter ion intensities' : 'reporter ion intensities (not normalized)'
+  const values = `reporter ion ${quantityName(q, true)}`
+  const how = q.normalized ? `median-normalized ${values}` : `${values} (not normalized)`
   const base = q.channels.some((c) => c.reference) ? 'the reference channels of the plex' : 'the mean of the plex’s channels'
   const counted = `PSMs within the search’s cutoffs with a reporter signal and a precursor purity of at least ${q.minPurity}`
   // what the cells show (the display setting; read here, so that the specs follow it)
@@ -101,7 +114,7 @@ function quantSpecs(m: ResultModel, level: 'peptides' | 'proteins'): ColumnSpec[
       const shown = {
         relative: `the summed ${how} of ${what}, relative to ${base} (1 is average)`,
         normalized: `the summed ${how} of ${what}`,
-        raw: `the summed reporter ion intensities of ${what}, before the normalization`,
+        raw: `the summed ${values} of ${what}, before the normalization`,
       }[mode]
       // an intensity ("979,261") needs more room than a relative value ("0.98"); only bars need little, and the
       // header is the sample's replicate, its condition in the bar's colour and the tooltip ("EGF 1" → "1")
@@ -244,6 +257,7 @@ export function columnSpecs(m: ResultModel, level: Level): ColumnSpec[] {
     col('score', columnDef(m, 'psms', 'score')!.header, 130, 'right'),
     col('qValue', 'q-value', 90, 'right'),
     ...reporterSpecs(m),
+    ...reporterSNSpecs(m),
     ...(m.tables.psms.xl.reporterChannels.length > 0
       ? [col('reporterPurity', 'Purity', 70, 'right', { optional: 'hidden', title: 'Precursor purity of the spectrum: the share of the precursor in its isolation window (isobaric quantification)' })]
       : []),
@@ -285,17 +299,19 @@ export function defaultHidden(specs: ColumnSpec[], m: ResultModel): string[] {
 
 /**
  * The columns not hidden; "samples" in `hidden` stands for all per-sample columns, "reporters" for all reporter
- * channels, "lfq" for all per-sample MS1 intensities.
+ * channels, "reporterSN" for all their S/N, "lfq" for all per-sample MS1 intensities.
  */
 export function visibleSpecs(specs: ColumnSpec[], hidden: readonly string[]): ColumnSpec[] {
   const noSamples = hidden.includes(samplesColumn)
   const noReporters = hidden.includes(reportersColumn)
+  const noSN = hidden.includes(reporterSNColumn)
   const noLfq = hidden.includes(lfqColumn)
   return specs.filter(
     (s) =>
       !hidden.includes(s.id) &&
       !(noSamples && isSample(s.id)) &&
       !(noReporters && reporterChannelOf(s.id) !== null) &&
+      !(noSN && reporterSNChannelOf(s.id) !== null) &&
       !(noLfq && lfqColumnOf(s.id) >= 0),
   )
 }

@@ -116,6 +116,7 @@ pub const PARAMETERS: &[(&str, Kind)] = &[
     ("isobaric:isotope_correction", Choice),
     ("isobaric:reporter_mass_shift", Float),
     ("isobaric:min_reporter_intensity", Float),
+    ("isobaric:sn_subtract_baseline", Choice),
     ("lfq:enabled", Choice),
     ("lfq:mz_window", Float),
     ("lfq:peak_width", Float),

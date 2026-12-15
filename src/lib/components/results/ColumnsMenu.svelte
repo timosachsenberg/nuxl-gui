@@ -6,7 +6,8 @@
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
   import { displaySettings, type ModMode, type QuantValues } from '$lib/format/settings.svelte'
   import { lfqColumn } from '$lib/results/lfq'
-  import { reportersColumn } from '$lib/results/reporters'
+  import { quantOf } from '$lib/results/quant'
+  import { reportersColumn, reporterSNColumn } from '$lib/results/reporters'
   import { samplesColumn } from '$lib/results/table-columns'
   import type { LevelState, ResultsView } from '$lib/results/view.svelte'
   import { cn } from '$lib/utils'
@@ -16,9 +17,12 @@
   const optional = $derived(level.specs.filter((s) => s.optional !== undefined))
   const hasSamples = $derived(level.specs.some((s) => s.id.startsWith('sample:')))
   const hasReporters = $derived(level.specs.some((s) => s.id.startsWith('reporter:')))
+  const hasReporterSN = $derived(level.specs.some((s) => s.id.startsWith('reporterSN:')))
   const hasLfq = $derived(level.specs.some((s) => s.id.startsWith('lfq:')))
   /** What the quantities show; without reporter ions "relative" is the normalized MS1 intensities. */
   const quantMode = $derived(!hasReporters && displaySettings.quantValues === 'relative' ? 'normalized' : displaySettings.quantValues)
+  /** The reporter ions' roll-up sums their S/N (else the intensities, as the MS1 quantities). */
+  const sn = $derived(hasReporters && quantOf(view.model)?.quantity === 'sn')
 </script>
 
 <DropdownMenu.Root>
@@ -35,6 +39,10 @@
         <DropdownMenu.CheckboxItem
           checked={!level.hidden.includes(reportersColumn)}
           onCheckedChange={(on) => level.toggleColumn(reportersColumn, on)}>{level.level === 'psms' ? 'Reporter ion intensities' : 'Reporter ions per channel'}</DropdownMenu.CheckboxItem>
+      {/if}
+      {#if hasReporterSN}
+        <DropdownMenu.CheckboxItem checked={!level.hidden.includes(reporterSNColumn)} onCheckedChange={(on) => level.toggleColumn(reporterSNColumn, on)}
+          >Reporter ion S/N</DropdownMenu.CheckboxItem>
       {/if}
       {#if hasLfq}
         <DropdownMenu.CheckboxItem checked={!level.hidden.includes(lfqColumn)} onCheckedChange={(on) => level.toggleColumn(lfqColumn, on)}
@@ -53,8 +61,8 @@
           {#if hasReporters}
             <DropdownMenu.RadioItem value="relative">Relative to the reference</DropdownMenu.RadioItem>
           {/if}
-          <DropdownMenu.RadioItem value="normalized">Normalized intensities</DropdownMenu.RadioItem>
-          <DropdownMenu.RadioItem value="raw">Raw intensities</DropdownMenu.RadioItem>
+          <DropdownMenu.RadioItem value="normalized">{sn ? (hasLfq ? 'Normalized S/N and intensities' : 'Normalized S/N') : 'Normalized intensities'}</DropdownMenu.RadioItem>
+          <DropdownMenu.RadioItem value="raw">{sn ? (hasLfq ? 'Raw S/N and intensities' : 'Raw S/N') : 'Raw intensities'}</DropdownMenu.RadioItem>
         </DropdownMenu.RadioGroup>
         <DropdownMenu.CheckboxItem checked={displaySettings.quantBars} onCheckedChange={(on) => (displaySettings.quantBars = on)}
           >Bars per row</DropdownMenu.CheckboxItem>

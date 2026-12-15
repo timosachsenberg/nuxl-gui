@@ -3,11 +3,11 @@
   // the protein (its peptides without cross-link: its amount) and each cross-linked site (its localized, quantified
   // cross-link PSMs), per channel of each plex relative to the plex's reference channels (else their mean). A site whose
   // pattern differs from the protein's changes its binding beyond the protein's amount. Hovering a value gives the
-  // summed intensity.
-  import { formatCount, formatIntensity, formatRelative } from '$lib/results/display'
+  // summed intensity (or S/N, the roll-up's quantity).
+  import { formatCount, formatQuantity, formatRelative } from '$lib/results/display'
   import type { ResultModel } from '$lib/results/model'
   import { siteLabel, type CrossLinkedSite } from '$lib/results/protein'
-  import { quantOf, rollupOf } from '$lib/results/quant'
+  import { quantityName, quantOf, rollupOf } from '$lib/results/quant'
   import { cn } from '$lib/utils'
 
   let { model, protein, sites }: { model: ResultModel; protein: number; sites: CrossLinkedSite[] } = $props()
@@ -42,7 +42,7 @@
       <span class="text-muted-foreground"
         >relative to {q.channels.some((c) => c.reference) ? 'the reference channels' : 'the mean of the channels'} of each plex{q.normalized
           ? ', normalized'
-          : ''}. Compare a site with the protein: a different pattern is a change of the binding beyond the protein’s amount.</span>
+          : ''}{q.quantity === 'sn' ? ' (summed S/N)' : ''}. Compare a site with the protein: a different pattern is a change of the binding beyond the protein’s amount.</span>
     </p>
     <div class="max-w-full overflow-x-auto rounded-md border">
       <table class="border-collapse text-xs tabular-nums" aria-label="Reporter ions of the protein and its cross-linked sites">
@@ -75,7 +75,7 @@
                 {@const v = r.relative[col]}
                 <td
                   class={cn('px-2 py-1 text-right', v !== v && 'text-muted-foreground', c.channel === 0 && q.plexes.length > 1 && 'border-l')}
-                  title={r.sum[col] === r.sum[col] ? `${formatIntensity(r.sum[col])}, the summed intensity` : 'No quantified PSM in this plex'}
+                  title={r.sum[col] === r.sum[col] ? `${formatQuantity(r.sum[col], q.quantity)}, the summed ${quantityName(q)}` : 'No quantified PSM in this plex'}
                   >{formatRelative(v)}</td>
               {/each}
             </tr>
