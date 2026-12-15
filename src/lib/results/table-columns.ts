@@ -10,7 +10,7 @@ import type { Level, ResultModel } from './model'
 import { lfqColumn, lfqColumnOf, lfqId, lfqOf } from './lfq'
 import { quantColumnId, quantOf } from './quant'
 import { quantSortKey } from './quant-values'
-import { reporterChannelOf, reporterId, reportersColumn } from './reporters'
+import { hasReporterSN, reporterChannelOf, reporterId, reportersColumn, reporterSNChannelOf, reporterSNColumn, reporterSNId } from './reporters'
 
 export type ColumnSpec = {
   id: string
@@ -71,6 +71,18 @@ function reporterSpecs(m: ResultModel): ColumnSpec[] {
   return m.tables.psms.xl.reporterChannels.map((c) =>
     col(reporterId(c), c, 76, 'right', { group: 'Reporter ions', title: title(c), ariaLabel: `Reporter ${c}` }),
   )
+}
+
+/**
+ * The reporter ion S/N columns of an isobaric quantification (PSMs), in the order of the labels; none when no PSM of the
+ * search has an S/N (spectra without the noise the instrument sampled).
+ */
+function reporterSNSpecs(m: ResultModel): ColumnSpec[] {
+  const xl = m.tables.psms.xl
+  if (!hasReporterSN(xl)) return []
+  const title = (c: string) =>
+    `Signal-to-noise ratio of the reporter ion of channel ${c}: its intensity to the noise the instrument sampled (Thermo Orbitrap), as OpenNuXL computes it. “–”: unknown (a spectrum without noise data, or not quantified)`
+  return xl.reporterChannels.map((c) => col(reporterSNId(c), c, 64, 'right', { group: 'Reporter S/N', title: title(c), ariaLabel: `Reporter ${c} S/N` }))
 }
 
 /** The width of a quantity column that shows only its bar (Columns → Numbers off). */
@@ -244,6 +256,7 @@ export function columnSpecs(m: ResultModel, level: Level): ColumnSpec[] {
     col('score', columnDef(m, 'psms', 'score')!.header, 130, 'right'),
     col('qValue', 'q-value', 90, 'right'),
     ...reporterSpecs(m),
+    ...reporterSNSpecs(m),
     ...(m.tables.psms.xl.reporterChannels.length > 0
       ? [col('reporterPurity', 'Purity', 70, 'right', { optional: 'hidden', title: 'Precursor purity of the spectrum: the share of the precursor in its isolation window (isobaric quantification)' })]
       : []),
@@ -285,17 +298,19 @@ export function defaultHidden(specs: ColumnSpec[], m: ResultModel): string[] {
 
 /**
  * The columns not hidden; "samples" in `hidden` stands for all per-sample columns, "reporters" for all reporter
- * channels, "lfq" for all per-sample MS1 intensities.
+ * channels, "reporterSN" for all their S/N, "lfq" for all per-sample MS1 intensities.
  */
 export function visibleSpecs(specs: ColumnSpec[], hidden: readonly string[]): ColumnSpec[] {
   const noSamples = hidden.includes(samplesColumn)
   const noReporters = hidden.includes(reportersColumn)
+  const noSN = hidden.includes(reporterSNColumn)
   const noLfq = hidden.includes(lfqColumn)
   return specs.filter(
     (s) =>
       !hidden.includes(s.id) &&
       !(noSamples && isSample(s.id)) &&
       !(noReporters && reporterChannelOf(s.id) !== null) &&
+      !(noSN && reporterSNChannelOf(s.id) !== null) &&
       !(noLfq && lfqColumnOf(s.id) >= 0),
   )
 }

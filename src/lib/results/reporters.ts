@@ -1,16 +1,24 @@
 // Isobaric (TMT, iTRAQ) quantification: OpenNuXL's `isobaric:type` annotates each PSM with the reporter ion intensities
 // of its spectrum, one UserParam per channel ('isobaric_intensity_126', 'isobaric_intensity_127N', ...), and the
-// precursor purity ('isobaric_purity'). The reader (read.ts) keeps them in `psms.xl.reporter*`; the PSM table shows
-// one column per channel ('reporter:<channel>', columns.ts).
+// precursor purity ('isobaric_purity'). Spectra with the noise the instrument sampled (Thermo Orbitrap) also give the
+// signal-to-noise ratio of each reporter ion ('isobaric_sn_126', ...); spectra without have none (unknown, not zero).
+// The reader (read.ts) keeps them in `psms.xl.reporter*`; the PSM table shows one column per channel for each
+// ('reporter:<channel>', 'reporterSN:<channel>'; columns.ts).
 
 /** The UserParam prefix of the reporter ion intensity of a channel. */
 export const REPORTER_PREFIX = 'isobaric_intensity_'
+
+/** The UserParam prefix of the signal-to-noise ratio of the reporter ion of a channel. */
+export const REPORTER_SN_PREFIX = 'isobaric_sn_'
 
 /** The UserParam of the precursor purity. */
 export const REPORTER_PURITY = 'isobaric_purity'
 
 /** The pseudo-id of the Columns menu that hides all reporter channel columns. */
 export const reportersColumn = 'reporters'
+
+/** The pseudo-id of the Columns menu that hides all reporter S/N columns. */
+export const reporterSNColumn = 'reporterSN'
 
 /** The column id of a reporter channel. */
 export function reporterId(channel: string): string {
@@ -20,6 +28,21 @@ export function reporterId(channel: string): string {
 /** The channel of a column id "reporter:<channel>", or null. */
 export function reporterChannelOf(id: string): string | null {
   return id.startsWith('reporter:') ? id.slice(9) : null
+}
+
+/** The column id of the S/N of a reporter channel. */
+export function reporterSNId(channel: string): string {
+  return `reporterSN:${channel}`
+}
+
+/** The channel of a column id "reporterSN:<channel>", or null. */
+export function reporterSNChannelOf(id: string): string | null {
+  return id.startsWith('reporterSN:') ? id.slice(11) : null
+}
+
+/** Whether some PSM of the search has the S/N of its reporter ions (`psms.xl.reporterSN` is empty without). */
+export function hasReporterSN(xl: { reporterSN: ArrayLike<number> }): boolean {
+  return xl.reporterSN.length > 0
 }
 
 /**

@@ -62,6 +62,8 @@ export type PsmSpec = {
   annotation?: string
   /** Isobaric quantification: the reporter ion intensities, one per channel of `TablesSpec.reporterChannels`; default none (NaN) */
   reporters?: number[]
+  /** Isobaric quantification: the reporter ion S/N, one per channel; default none (NaN; no S/N at all when no PSM has one) */
+  sn?: number[]
   /** Isobaric quantification: the precursor purity; default NaN (unknown) */
   purity?: number
   /** Label-free quantification: the MS1 intensity of the precursor; default NaN (none) */
@@ -138,8 +140,10 @@ export function makeTables(spec: TablesSpec): ResultTables {
   if (channels.length > 0) {
     psm.xl.reporterChannels = channels
     psm.xl.reporterIntensity = new Float64Array(psms.length * channels.length).fill(NaN)
+    if (psms.some((p) => p.sn !== undefined)) psm.xl.reporterSN = new Float64Array(psms.length * channels.length).fill(NaN)
     psms.forEach((p, i) => {
       p.reporters?.forEach((v, c) => (psm.xl.reporterIntensity[i * channels.length + c] = v))
+      p.sn?.forEach((v, c) => (psm.xl.reporterSN[i * channels.length + c] = v))
       psm.xl.reporterPurity[i] = p.purity ?? NaN
     })
   }
@@ -442,6 +446,7 @@ export function noCrossLinks(count: number): CrossLinkColumns {
     ccs: new Float64Array(count).fill(NaN),
     reporterChannels: [],
     reporterIntensity: new Float64Array(0),
+    reporterSN: new Float64Array(0),
     reporterPurity: new Float64Array(count).fill(NaN),
     lfq: false,
     lfqIntensity: new Float64Array(count).fill(NaN),

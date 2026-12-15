@@ -14,7 +14,7 @@ import { proteinXlSites } from './protein'
 import { lfqColumn, lfqColumnOf, lfqId, lfqOf } from './lfq'
 import { quantOf } from './quant'
 import { rawOf } from './quant-values'
-import { reporterChannelOf, reporterId, reportersColumn } from './reporters'
+import { hasReporterSN, reporterChannelOf, reporterId, reportersColumn, reporterSNChannelOf, reporterSNColumn, reporterSNId } from './reporters'
 
 type Get<T> = (m: ResultModel, row: number, peptideCounts: PeptideCounts) => T
 
@@ -188,7 +188,7 @@ const tables: Record<Level, Record<string, ColumnDef>> = { proteins, peptides, p
  * The column `id` of a level, or `undefined`. "sample:<n>" is the count of sample column n (proteins
  * and peptides; the protein counts are at the search's PSM FDR, the peptide counts are the third
  * argument of the getter). "reporter:<channel>" is the reporter ion intensity of a channel of the isobaric
- * quantification (PSMs).
+ * quantification (PSMs), "reporterSN:<channel>" its signal-to-noise ratio (where the search has one).
  */
 export function columnDef(m: ResultModel, level: Level, id: string): ColumnDef | undefined {
   if (id === 'score' && level !== 'peptides') {
@@ -203,6 +203,14 @@ export function columnDef(m: ResultModel, level: Level, id: string): ColumnDef |
     if (c < 0) return undefined
     const n = xl.reporterChannels.length
     return num(`Reporter ${channel}`, (m, i) => m.tables.psms.xl.reporterIntensity[i * n + c])
+  }
+  const snChannel = level === 'psms' ? reporterSNChannelOf(id) : null
+  if (snChannel !== null) {
+    const xl = m.tables.psms.xl
+    const c = xl.reporterChannels.indexOf(snChannel)
+    if (c < 0 || !hasReporterSN(xl)) return undefined
+    const n = xl.reporterChannels.length
+    return num(`Reporter ${snChannel} S/N`, (m, i) => m.tables.psms.xl.reporterSN[i * n + c])
   }
   if (level !== 'psms') {
     const quant = quantColumnDef(m, level, id) ?? lfqColumnDef(m, level, id)
@@ -261,8 +269,9 @@ function lfqColumnDef(m: ResultModel, level: 'peptides' | 'proteins', id: string
 }
 
 /**
- * The ids of `columns` with "samples" replaced by "sample:0" ... "sample:<n - 1>", and "reporters" by the reporter
- * channels of the PSMs ("reporter:126", ...), on the Peptides and Proteins levels by the roll-up's relative values and
+ * The ids of `columns` with "samples" replaced by "sample:0" ... "sample:<n - 1>", "reporters" by the reporter
+ * channels of the PSMs ("reporter:126", ...) and "reporterSN" by their S/N ("reporterSN:126", ...; PSMs of a search
+ * with S/N), on the Peptides and Proteins levels by the roll-up's relative values and
  * intensities. Unknown ids throw.
  */
 export function expandColumns(m: ResultModel, level: Level, columns: string[]): string[] {
@@ -270,7 +279,9 @@ export function expandColumns(m: ResultModel, level: Level, columns: string[]): 
   for (const id of columns) {
     if (id === 'samples' && level !== 'psms') for (let s = 0; s < m.samples.length; s++) ids.push(`sample:${s}`)
     else if (id === reportersColumn && level === 'psms') for (const c of m.tables.psms.xl.reporterChannels) ids.push(reporterId(c))
-    else if (id === reportersColumn) for (const c of quantOf(m)?.columns ?? []) ids.push(reporterId(c.key), `reporterSum:${c.key}`)
+    else if (id === reporterSNColumn && level === 'psms') {
+      if (hasReporterSN(m.tables.psms.xl)) for (const c of m.tables.psms.xl.reporterChannels) ids.push(reporterSNId(c))
+    } else if (id === reportersColumn) for (const c of quantOf(m)?.columns ?? []) ids.push(reporterId(c.key), `reporterSum:${c.key}`)
     else if (id === lfqColumn && level !== 'psms') for (let s = 0; lfqOf(m) && s < m.samples.length; s++) ids.push(lfqId(s))
     else if (columnDef(m, level, id)) ids.push(id)
     else throw new Error(`Unknown column "${id}" of the ${level} table`)

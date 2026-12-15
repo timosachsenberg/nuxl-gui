@@ -6,7 +6,7 @@
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
   import { displaySettings, type ModMode, type QuantValues } from '$lib/format/settings.svelte'
   import { lfqColumn } from '$lib/results/lfq'
-  import { reportersColumn } from '$lib/results/reporters'
+  import { reportersColumn, reporterSNColumn } from '$lib/results/reporters'
   import { samplesColumn } from '$lib/results/table-columns'
   import type { LevelState, ResultsView } from '$lib/results/view.svelte'
   import { cn } from '$lib/utils'
@@ -16,6 +16,7 @@
   const optional = $derived(level.specs.filter((s) => s.optional !== undefined))
   const hasSamples = $derived(level.specs.some((s) => s.id.startsWith('sample:')))
   const hasReporters = $derived(level.specs.some((s) => s.id.startsWith('reporter:')))
+  const hasReporterSN = $derived(level.specs.some((s) => s.id.startsWith('reporterSN:')))
   const hasLfq = $derived(level.specs.some((s) => s.id.startsWith('lfq:')))
   /** What the quantities show; without reporter ions "relative" is the normalized MS1 intensities. */
   const quantMode = $derived(!hasReporters && displaySettings.quantValues === 'relative' ? 'normalized' : displaySettings.quantValues)
@@ -35,6 +36,10 @@
         <DropdownMenu.CheckboxItem
           checked={!level.hidden.includes(reportersColumn)}
           onCheckedChange={(on) => level.toggleColumn(reportersColumn, on)}>{level.level === 'psms' ? 'Reporter ion intensities' : 'Reporter ions per channel'}</DropdownMenu.CheckboxItem>
+      {/if}
+      {#if hasReporterSN}
+        <DropdownMenu.CheckboxItem checked={!level.hidden.includes(reporterSNColumn)} onCheckedChange={(on) => level.toggleColumn(reporterSNColumn, on)}
+          >Reporter ion S/N</DropdownMenu.CheckboxItem>
       {/if}
       {#if hasLfq}
         <DropdownMenu.CheckboxItem checked={!level.hidden.includes(lfqColumn)} onCheckedChange={(on) => level.toggleColumn(lfqColumn, on)}

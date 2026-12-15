@@ -35,7 +35,7 @@ import { chunkRange, metadataOfTail, partOfParquet, readLeaf, startZstd, type Pa
 import type { FileMetaData } from 'hyparquet'
 import { passesPeptideQ, withinCutoffs } from './model'
 import { LFQ_FEATURE, LFQ_INTENSITY } from './lfq'
-import { REPORTER_PREFIX, REPORTER_PURITY, reporterChannels } from './reporters'
+import { REPORTER_PREFIX, REPORTER_PURITY, REPORTER_SN_PREFIX, reporterChannels } from './reporters'
 import { isShortXL, pooledQValues, rankScores, type PooledHit, type XLGroups } from './pooled'
 import { parseOutputs, toSummary, type InputCounts, type NuxlSummary, type RunOutputs } from './summary'
 import type { CrossLinkColumns, PredictedSpectra, ProSEMultiSummary, ResultTables, StoredSpectra } from './types'
@@ -563,6 +563,8 @@ export async function readSearch(files: SearchFiles, options: ReadOptions = {}):
   // the reporter channels of an isobaric quantification (isobaric_intensity_<channel>), those some run has
   const channels = reporterChannels(parts.flatMap((part) => [...part.id.hits.params.keys()]))
   const nChannels = channels.length
+  // their signal-to-noise ratios (isobaric_sn_<channel>), if some run has one: spectra with the instrument's noise data
+  const withSN = parts.some((part) => channels.some((c) => part.id.hits.params.has(REPORTER_SN_PREFIX + c)))
 
   const psmFile = new Uint16Array(count)
   const nativeId = new Array<string>(count)
@@ -598,6 +600,7 @@ export async function readSearch(files: SearchFiles, options: ReadOptions = {}):
     ccs: new Float64Array(count),
     reporterChannels: channels,
     reporterIntensity: new Float64Array(count * nChannels).fill(NaN),
+    reporterSN: new Float64Array(withSN ? count * nChannels : 0).fill(NaN),
     reporterPurity: new Float64Array(count).fill(NaN),
     lfq: parts.some((part) => part.id.hits.params.has(LFQ_INTENSITY)),
     lfqIntensity: new Float64Array(count).fill(NaN),
@@ -657,6 +660,7 @@ export async function readSearch(files: SearchFiles, options: ReadOptions = {}):
     const annotation = txt(P.annotation)
     const ccs = num(P.ccs)
     const reporterColumns = channels.map((c) => (hits.params.has(REPORTER_PREFIX + c) ? num(REPORTER_PREFIX + c) : null))
+    const snColumns = channels.map((c) => (withSN && hits.params.has(REPORTER_SN_PREFIX + c) ? num(REPORTER_SN_PREFIX + c) : null))
     const purity = num(REPORTER_PURITY)
     const lfqIntensity = num(LFQ_INTENSITY)
     const lfqFeature = num(LFQ_FEATURE)
@@ -725,6 +729,8 @@ export async function readSearch(files: SearchFiles, options: ReadOptions = {}):
       for (let c = 0; c < nChannels; c++) {
         const column = reporterColumns[c]
         if (column !== null) xl.reporterIntensity[i * nChannels + c] = column[h]
+        const sn = snColumns[c]
+        if (sn !== null) xl.reporterSN[i * nChannels + c] = sn[h]
       }
       xl.reporterPurity[i] = purity[h]
       xl.lfqIntensity[i] = lfqIntensity[h]
