@@ -189,9 +189,10 @@ develop's Percolator fixes (OpenMS#11234, #11238, #11239, #11245) and the PSM FD
 hits (OpenMS#11223), which OpenNuXL's in-process rescoring and FDR use. CI checks the commit out of OpenMS/OpenMS; it never
 builds from local state.
 TODO(pin): the matrix editor of the Quantification card sets `isobaric:correction_matrix` (the isotope correction
-matrix of the user's reagent lot), which OpenNuXL has from OpenMS#11288 on: move the pin to its merge commit.
-`nuxl-parameters.json` and `isobaric-matrices.json` are generated from that change; with the current pin a search that
-sets a matrix fails at the start (unknown option), a search that leaves it at the default (not sent) does not.
+matrix of the user's reagent lot) and its switch "Resolved reporter ions" `isobaric:resolved_reporters` (TMT 6-plex),
+which OpenNuXL has from OpenMS#11288 on: move the pin to its merge commit. `nuxl-parameters.json` and
+`isobaric-matrices.json` are generated from that change; with the current pin a search that sets either fails at the
+start (unknown option), a search that leaves both at the default (not sent) does not.
 
 ## Bundling OpenNuXL
 

@@ -166,7 +166,7 @@ The library has not been tried in DIA-NN yet; `docs/library-open-questions.md` l
   filters and custom presets files (docs/design.md §6).
 - **Isobaric labels (TMT, iTRAQ)** give the reporter ion intensities of each PSM, one column per channel in the PSM
   table and its CSV export, as OpenNuXL reads them (isotope corrected unless switched off, with the method's default
-  matrix or your reagent lot's, pasted from its data sheet). Spectra with the noise the
+  matrix or your reagent lot's, pasted from its data sheet; for TMT 6-plex on an Orbitrap, with resolved reporter ions). Spectra with the noise the
   instrument sampled (Thermo Orbitrap `.raw`, or mzML converted with the noise arrays) also give each reporter ion's
   signal-to-noise ratio (Reporter S/N columns; unknown, never 0, for a spectrum without noise data), which the roll-up
   can sum instead of the intensities (the Samples tab's channel table; PSMs without an S/N are then left out). The PSM

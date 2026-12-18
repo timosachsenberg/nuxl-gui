@@ -1,7 +1,9 @@
 <script lang="ts">
   // Quantification: isobaric labels (OpenNuXL's `isobaric:type`, TMT or iTRAQ) and the isotope correction
   // (`isobaric:isotope_correction`) with its matrix (`isobaric:correction_matrix`, IsotopeMatrix: the method's default
-  // or the lot's; emptied when the method changes). OpenNuXL annotates each PSM with the reporter ion intensities of its spectrum
+  // or the lot's; emptied when the method changes) and, for TMT 6-plex, resolved reporter ions
+  // (`isobaric:resolved_reporters`: the ±1 impurities lost to unmeasured 13C partners; off when the method changes
+  // to another). OpenNuXL annotates each PSM with the reporter ion intensities of its spectrum
   // (of its MS3 spectrum for SPS-MS3 data), which the PSM table shows per channel. Choosing a method sets only that:
   // the label's modifications are the user's search settings. The card shows how each is in the search (fixed or
   // variable) and adds those in neither list as fixed, never a fixed copy of a variable one (a label on lysine is
@@ -25,6 +27,7 @@
 
   const TYPE = 'isobaric:type'
   const CORRECTION = 'isobaric:isotope_correction'
+  const RESOLVED = 'isobaric:resolved_reporters'
   const LFQ = 'lfq:enabled'
 
   const type = $derived(String(form.value(TYPE)))
@@ -38,6 +41,9 @@
   const channels = $derived(isobaricChannels(type))
   const lfq = $derived(String(form.value(LFQ)) === 'true')
   const matrix = $derived(form.value<string[]>(CORRECTION_MATRIX) ?? [])
+  /** Resolved reporter ions can be chosen: TMT 6-plex, and the pinned OpenNuXL has the option. */
+  const resolvedOffered = $derived(type === 'tmt6plex' && form.entry(RESOLVED) !== undefined)
+  const resolved = $derived(String(form.value(RESOLVED)) === 'true')
   /** The matrix can be edited: the pinned OpenNuXL has the option, and the app has the method's default. */
   const matrixOffered = $derived(form.entry(CORRECTION_MATRIX) !== undefined && defaultMatrix(type) !== null)
   let editMatrix = $state(false)
@@ -46,6 +52,8 @@
     form.setParam(TYPE, v)
     // a matrix is the reagents' of one method
     if (form.entry(CORRECTION_MATRIX) && matrix.length > 0) form.setParam(CORRECTION_MATRIX, [])
+    // OpenNuXL takes resolved reporter ions for TMT 6-plex only
+    if (v !== 'tmt6plex' && form.entry(RESOLVED) && resolved) form.setParam(RESOLVED, 'false')
   }
 
   function addLabels() {
@@ -87,6 +95,24 @@
                 ? 'your correction matrix'
                 : "the method's default correction matrix"}.
             </p>
+            {#if resolvedOffered && correction}
+              <div class="mt-2 flex items-start gap-2">
+                <Switch
+                  id="resolved-reporters"
+                  size="sm"
+                  class="mt-0.5"
+                  checked={resolved}
+                  onCheckedChange={(on) => form.setParam(RESOLVED, on ? 'true' : 'false')}
+                  aria-describedby="resolved-reporters-hint" />
+                <div class="min-w-0">
+                  <Label for="resolved-reporters" class="text-xs font-semibold">Resolved reporter ions</Label>
+                  <p id="resolved-reporters-hint" class="text-xs text-muted-foreground">
+                    127N apart from 127C (e.g. an Orbitrap at 2 mDa): the ±1 impurities (one 13C) of a label land on 13C partners
+                    the 6-plex does not measure. They still come off the label's own channel, but not off the next channels.
+                  </p>
+                </div>
+              </div>
+            {/if}
             {#if matrixOffered && correction}
               <Button
                 variant="outline"

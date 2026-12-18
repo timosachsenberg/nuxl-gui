@@ -3,8 +3,8 @@
   // impurities of its reagent in percent at the method's offsets, as on the data sheet of the lot; starts from the
   // method's default (settings/isobaric-matrix.ts). A cell takes a number from 0 to 100; the method's impossible cells
   // ('NA', TMTpro) show "–". Pasting a block (the data sheet's rows, a spreadsheet) fills the cells to the right and
-  // below. "Method default" empties the option; for TMT 6-plex, "Resolved reporters" keeps only the ±2 impurities
-  // (the ±1 ones fall on N/C partners the 6-plex does not measure when 127N and 127C are resolved).
+  // below. "Method default" empties the option. All impurities of the data sheet belong in it, also for TMT 6-plex
+  // reporter ions resolved from their 13C partners: that is the Quantification card's "Resolved reporter ions".
   import { Button } from '$lib/components/ui/button'
   import {
     defaultMatrix,
@@ -13,7 +13,6 @@
     matrixValue,
     parseCell,
     pasteCells,
-    resolvedMatrix,
     type MatrixCells,
   } from '$lib/settings/isobaric-matrix'
   import { cn } from '$lib/utils'
@@ -129,14 +128,6 @@
           typed = null
           onChange([])
         }}>Method default</Button>
-      {#if cells && type === 'tmt6plex'}
-        <Button
-          variant="outline"
-          size="sm"
-          class="h-7 px-2.5 text-xs"
-          title="127N and 127C resolved (e.g. 2 mDa on an Orbitrap): the ±1 impurities (13C) of the TMT 6-plex reagents fall on N/C partners the 6-plex does not measure, so only the ±2 ones are corrected"
-          onclick={() => cells && set(resolvedMatrix(type, cells)!)}>Resolved reporters (±1 to 0)</Button>
-      {/if}
     </div>
     {#if invalid}
       <p class="text-xs text-destructive" role="alert" data-testid="isotope-matrix-invalid">

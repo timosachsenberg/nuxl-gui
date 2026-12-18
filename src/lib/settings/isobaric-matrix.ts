@@ -70,17 +70,6 @@ export function matrixValue(type: string, cells: MatrixCells): string[] {
 }
 
 /**
- * The matrix for reporter ions resolved from their 13C neighbours (TMT 6-plex at a resolution that separates 127N
- * from 127C, e.g. 2 mDa on an Orbitrap): the ±1 impurities (13C) of each TMT 6-plex reagent fall on an N/C partner
- * that the 6-plex does not measure (126 + 13C is 127C, not the 127N of channel 127), the ±2 ones on a measured channel
- * (126 + 2 × 13C is 128C). So the ±1 columns are 0, the ±2 ones stay. null for any other method.
- */
-export function resolvedMatrix(type: string, cells: MatrixCells): MatrixCells | null {
-  if (type !== 'tmt6plex') return null
-  return cells.map((row) => row.map((c, j) => (j === 1 || j === 2 ? '0' : c)))
-}
-
-/**
  * Fills `cells` from text pasted at row `row`, column `column` (e.g. a block copied from the lot's data sheet or a
  * spreadsheet): lines are rows, tabs or spaces separate the values; a value with '%' (the data sheet's monoisotopic
  * "100%") and anything that is not a number are left out; the 'NA' cells of the method are skipped. Returns the new

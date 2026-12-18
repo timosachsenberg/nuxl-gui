@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isobaricChannels } from './isobaric'
-import { defaultMatrix, isDefaultMatrix, matrixCells, matrixValue, parseCell, pasteCells, resolvedMatrix } from './isobaric-matrix'
+import { defaultMatrix, isDefaultMatrix, matrixCells, matrixValue, parseCell, pasteCells } from './isobaric-matrix'
 
 // TMTsixplex 90066, lot XH351170: -2 / -1 / +1 / +2 (the data sheet's monoisotopic 100 % between -1 and +1)
 const LOT = ['0.0/0.0/8.3/0.3', '0.0/0.1/7.8/0.1', '0.0/1.3/5.7/0.1', '0.0/1.5/5.7/0.1', '0.0/3.1/3.6/0.0', '0.1/2.9/3.8/0.0']
@@ -44,19 +44,6 @@ describe('isotope correction matrix', () => {
   it('reads a cell as a percentage', () => {
     expect([parseCell('8.3'), parseCell(' 0 '), parseCell('0,5'), parseCell('100')]).toEqual([8.3, 0, 0.5, 100])
     for (const bad of ['', '-1', '101', 'x', '1.2.3']) expect(parseCell(bad), bad).toBeNull()
-  })
-
-  it('resolved TMT 6-plex reporters: the ±1 (13C) impurities to 0, the ±2 kept', () => {
-    const cells = LOT.map((r) => r.split('/'))
-    expect(resolvedMatrix('tmt6plex', cells)!.map((r) => r.join('/'))).toEqual([
-      '0.0/0/0/0.3',
-      '0.0/0/0/0.1',
-      '0.0/0/0/0.1',
-      '0.0/0/0/0.1',
-      '0.0/0/0/0.0',
-      '0.1/0/0/0.0',
-    ])
-    expect(resolvedMatrix('tmt10plex', cells)).toBeNull()
   })
 
   it('pastes the rows of the lot’s data sheet: the mass tag, reporter and its m/z and the 100 % left out', () => {
