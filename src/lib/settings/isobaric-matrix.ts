@@ -47,8 +47,22 @@ export function matrixCells(type: string, rows: readonly string[]): MatrixCells 
   for (const [i, row] of cells.entries()) {
     if (row.length !== d.columns.length) return `Row ${i + 1} of the matrix has ${row.length} values, the method ${d.columns.length}.`
     for (const c of row) if (!isNA(c) && parseCell(c) === null) return `Row ${i + 1} of the matrix has '${c}', not a percentage.`
+    if (rowOver100(row)) return `The impurities of row ${i + 1} of the matrix sum to more than 100 %.`
   }
   return cells
+}
+
+/**
+ * Whether the impurities of a row sum to more than 100 %, leaving no share for its own channel (OpenMS rejects such a
+ * matrix; exactly 100 % it takes, with the same tolerance for the sum). NA cells and cells that are no percentage count 0.
+ */
+export function rowOver100(row: readonly string[]): boolean {
+  return row.reduce((sum, c) => sum + (isNA(c) ? 0 : (parseCell(c) ?? 0)), 0) > 100 + 1e-9
+}
+
+/** Whether `cells` make a matrix OpenNuXL takes: every cell a percentage (or NA), no row over 100 %. */
+export function cellsValid(cells: MatrixCells): boolean {
+  return cells.every((row) => row.every((c) => isNA(c) || parseCell(c) !== null) && !rowOver100(row))
 }
 
 /** Whether `cells` are the default matrix of `type` (the same numbers). */

@@ -8,11 +8,13 @@
   import { Button } from '$lib/components/ui/button'
   import {
     defaultMatrix,
+    cellsValid,
     isNA,
     matrixCells,
     matrixValue,
     parseCell,
     pasteCells,
+    rowOver100,
     type MatrixCells,
   } from '$lib/settings/isobaric-matrix'
   import { cn } from '$lib/utils'
@@ -42,11 +44,13 @@
   let typed = $state<{ key: string; cells: MatrixCells } | null>(null)
   const cells = $derived<MatrixCells | null>(typed && typed.key === key(value) ? typed.cells : typeof read === 'string' ? null : read)
   const custom = $derived(value.length > 0)
-  const invalid = $derived(cells !== null && cells.some((row) => row.some((c) => !isNA(c) && parseCell(c) === null)))
+  const invalid = $derived(cells !== null && !cellsValid(cells))
+  /** Some cell is no percentage (else: a row sums to more than 100 %). */
+  const badCell = $derived(cells !== null && cells.some((row) => row.some((c) => !isNA(c) && parseCell(c) === null)))
 
   /** Shows `next` and, when every cell is valid, makes it the option's value. */
   function set(next: MatrixCells) {
-    const valid = next.every((row) => row.every((c) => isNA(c) || parseCell(c) !== null))
+    const valid = cellsValid(next)
     const rows = valid ? matrixValue(type, next) : [...value]
     typed = { key: key(rows), cells: next }
     if (valid) onChange(rows)
@@ -81,6 +85,7 @@
           </thead>
           <tbody>
             {#each cells as row, r (r)}
+              {@const over = rowOver100(row)}
               <tr class="border-b last:border-b-0">
                 <th scope="row" class="px-2.5 py-0.5 text-left font-mono text-[12.5px] font-normal">{channels[r] ?? r + 1}</th>
                 {#each row as cell, c (c)}
@@ -88,14 +93,14 @@
                     {#if isNA(d.rows[r][c])}
                       <span class="px-2 text-muted-foreground" title="Not possible for this reagent">–</span>
                     {:else}
-                      {@const invalid = !isNA(cell) && parseCell(cell) === null}
+                      {@const invalid = (!isNA(cell) && parseCell(cell) === null) || over}
                       <input
                         type="text"
                         inputmode="decimal"
                         autocomplete="off"
                         aria-label="Channel {channels[r] ?? r + 1}, {d.columns[c]}"
                         aria-invalid={invalid}
-                        title={invalid ? 'A percentage from 0 to 100' : undefined}
+                        title={invalid ? (over ? 'The impurities of this channel sum to more than 100 %' : 'A percentage from 0 to 100') : undefined}
                         class={cn(
                           'h-7 w-16 rounded-[5px] border border-input bg-background px-2 text-right text-[13px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30',
                           invalid && 'border-destructive bg-destructive/5',
@@ -131,7 +136,8 @@
     </div>
     {#if invalid}
       <p class="text-xs text-destructive" role="alert" data-testid="isotope-matrix-invalid">
-        A value is not a percentage from 0 to 100: the search uses {custom ? 'the last valid matrix' : 'the method’s default'}.
+        {badCell ? 'A value is not a percentage from 0 to 100' : 'The impurities of a channel sum to more than 100 %'}: the search uses
+        {custom ? 'the last valid matrix' : 'the method’s default'}.
       </p>
     {/if}
   </div>

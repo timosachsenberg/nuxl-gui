@@ -178,6 +178,19 @@ describe('QuantificationCard', () => {
     c.value = '5.7'
     c.dispatchEvent(new Event('input', { bubbles: true }))
     flushSync()
+    expect(document.querySelector('[data-testid="isotope-matrix-invalid"]')).toBeNull()
+    // a channel whose impurities sum to more than 100 % (OpenNuXL rejects it): marked, the last valid matrix stays
+    const minus1 = cell('Channel 128, -1')
+    minus1.value = '95'
+    minus1.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    expect(document.querySelector('[data-testid="isotope-matrix-invalid"]')?.textContent).toContain('more than 100 %')
+    expect(cell('Channel 128, +1').getAttribute('aria-invalid')).toBe('true')
+    expect((form.value('isobaric:correction_matrix') as string[])[2]).toBe('0/1.3/5.7/0.1')
+    minus1.value = '1.3'
+    minus1.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    expect(document.querySelector('[data-testid="isotope-matrix-invalid"]')).toBeNull()
     // the ±1 impurities stay in the matrix for resolved reporter ions too: that is a switch of its own
     expect([...document.querySelectorAll('button')].some((b) => b.textContent?.startsWith('Resolved reporters'))).toBe(false)
     // back to the default

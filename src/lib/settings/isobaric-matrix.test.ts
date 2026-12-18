@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isobaricChannels } from './isobaric'
-import { defaultMatrix, isDefaultMatrix, matrixCells, matrixValue, parseCell, pasteCells } from './isobaric-matrix'
+import { cellsValid, defaultMatrix, isDefaultMatrix, matrixCells, matrixValue, parseCell, pasteCells, rowOver100 } from './isobaric-matrix'
 
 // TMTsixplex 90066, lot XH351170: -2 / -1 / +1 / +2 (the data sheet's monoisotopic 100 % between -1 and +1)
 const LOT = ['0.0/0.0/8.3/0.3', '0.0/0.1/7.8/0.1', '0.0/1.3/5.7/0.1', '0.0/1.5/5.7/0.1', '0.0/3.1/3.6/0.0', '0.1/2.9/3.8/0.0']
@@ -27,6 +27,17 @@ describe('isotope correction matrix', () => {
     expect(matrixCells('tmt6plex', [...LOT.slice(1), '0/1/2'])).toBe('Row 6 of the matrix has 3 values, the method 4.')
     expect(matrixCells('tmt6plex', [...LOT.slice(1), '0/1/x/0'])).toBe("Row 6 of the matrix has 'x', not a percentage.")
     expect(matrixCells('tmt32plex', [])).toMatch(/no correction matrix/)
+    expect(matrixCells('tmt6plex', [...LOT.slice(1), '60/60/0/0'])).toBe('The impurities of row 6 of the matrix sum to more than 100 %.')
+  })
+
+  it('a row of impurities over 100 % leaves its channel no share (OpenMS rejects it); exactly 100 % is a matrix', () => {
+    expect(rowOver100(['60', '60', '0', '0'])).toBe(true)
+    expect(rowOver100(['33.3', '33.3', '33.4', '0'])).toBe(false) // 100 %, not exact in floating point
+    expect(rowOver100(['NA', 'NA', '50', 'x'])).toBe(false)
+    const lot = LOT.map((r) => r.split('/'))
+    expect(cellsValid(lot)).toBe(true)
+    expect(cellsValid([...lot.slice(1), ['60', '60', '0', '0']])).toBe(false)
+    expect(cellsValid([...lot.slice(1), ['0', '1', 'x', '0']])).toBe(false)
   })
 
   it('writes the option: nothing for the default, else a row per channel', () => {
