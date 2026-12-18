@@ -107,7 +107,7 @@
                 <div class="min-w-0">
                   <Label for="resolved-reporters" class="text-xs font-semibold">Resolved reporter ions</Label>
                   <p id="resolved-reporters-hint" class="text-xs text-muted-foreground">
-                    127N apart from 127C (e.g. an Orbitrap at 2 mDa): the ±1 impurities (one 13C) of a label land on 13C partners
+                    127N apart from 127C (e.g. an Orbitrap at 2 mDa): the ±1 impurities (mostly one 13C) of a label land on 13C partners
                     the 6-plex does not measure. They still come off the label's own channel, but not off the next channels.
                   </p>
                 </div>
