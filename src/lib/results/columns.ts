@@ -12,7 +12,7 @@ import { baseName, fractionsOf, psmFractionNumber, type Level, type PeptideCount
 import { firstOccurrence, occurrences, peptideSite, positionText, proteinSites, psmSite, rangeSortKey, siteSortKey, siteText } from './positions'
 import { proteinXlSites } from './protein'
 import { lfqColumn, lfqColumnOf, lfqId, lfqOf } from './lfq'
-import { quantityName, quantOf } from './quant'
+import { meanReporterSN, quantityName, quantOf, reporterCount, statusWord } from './quant'
 import { rawOf } from './quant-values'
 import { hasReporterSN, reporterChannelOf, reporterId, reportersColumn, reporterSNChannelOf, reporterSNColumn, reporterSNId } from './reporters'
 
@@ -165,6 +165,18 @@ const psms: Record<string, ColumnDef> = {
   fdrGroup: str('FDR group', (m, i) => m.tables.psms.xl.fdrGroup[i]),
   // isobaric quantification: the precursor purity of the spectrum (the reporter channels are "reporter:<channel>")
   reporterPurity: num('Reporter purity', (m, i) => m.tables.psms.xl.reporterPurity[i]),
+  // whether the roll-up uses the PSM ('yes'), else why not; sorts by the status (quant.ts)
+  quantStatus: label(
+    'Quantified',
+    (m, i) => quantOf(m)?.status[i] ?? NaN,
+    (m, i) => {
+      const q = quantOf(m)
+      return q ? statusWord(q, i) : ''
+    },
+  ),
+  // its channels with a reporter ion (an intensity above 0), and their mean S/N over all channels (NaN: no S/N)
+  reporterCount: num('Reporter ions', (m, i) => (m.tables.psms.xl.reporterChannels.length > 0 ? reporterCount(m, i) : NaN)),
+  reporterMeanSN: num('Mean reporter S/N', (m, i) => meanReporterSN(m, i)),
   // label-free quantification: the MS1 intensity of the precursor's feature (NaN: not quantified)
   lfqIntensity: num('MS1 intensity', (m, i) => m.tables.psms.xl.lfqIntensity[i]),
   // where its peptide is in the proteins, and the cross-linked residue there (localized cross-links only)

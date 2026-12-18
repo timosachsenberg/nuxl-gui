@@ -1,6 +1,6 @@
 // The channel design of an isobaric quantification (TMT, iTRAQ): per reporter channel what the user entered (Condition,
 // Replicate, whether it is a reference channel such as a pool or bridge), and how the reporter ions are rolled up (the
-// minimum precursor purity, the normalization, the quantity: intensities or S/N). One assignment holds for every plex of the search. Entered in
+// minimum precursor purity, detected reporter ions and mean S/N, the normalization, the quantity: intensities or S/N). One assignment holds for every plex of the search. Entered in
 // the Quantification card of New search, kept with the search (`OpenResult.channels`, `search.json`), and changed
 // after the search in the Samples tab (the search folder's `channels.json`, CHANNELS_FILE). Pure functions, no UI.
 
@@ -21,14 +21,28 @@ export type ChannelDesign = {
   channels: ChannelInput[]
   /** PSMs whose precursor purity is below are not quantified (0–1); missing: DEFAULT_MIN_PURITY. */
   minPurity?: number
+  /**
+   * PSMs with fewer reporter ions (channels with a signal above 0) are not quantified (an integer of at least 1);
+   * missing: 1, any signal.
+   */
+  minReporters?: number
+  /**
+   * PSMs whose mean reporter ion S/N (over all channels of the method, 0 for a channel without a reporter ion) is
+   * below are not quantified, nor are those without an S/N (spectra without the noise the instrument sampled);
+   * missing: no minimum.
+   */
+  minMeanSN?: number
   /** Median normalization of the channels (missing: on). */
   normalize?: boolean
   /**
-   * The quantity rolled up: 'sn' the reporter ions' signal-to-noise ratios (used only when every quantified PSM has
-   * them, results/quant.ts); missing: their intensities.
+   * The quantity rolled up: 'sn' the reporter ions' signal-to-noise ratios (when the search has them; PSMs without an
+   * S/N are then not quantified, results/quant.ts); missing: their intensities.
    */
   quantity?: 'sn'
 }
+
+/** The roll-up's options of a channel design (all but the channels). */
+export type ChannelOption = 'minPurity' | 'minReporters' | 'minMeanSN' | 'normalize' | 'quantity'
 
 /** The quantity of the reporter ions the roll-up sums: their intensities (the default) or their S/N. */
 export type ReporterQuantity = 'intensity' | 'sn'
@@ -117,6 +131,38 @@ export function parseMinPurity(text: string): number | undefined | null {
   return v >= 0 && v <= 1 ? v : null
 }
 
+/** The minimum number of reporter ions of `design` (1, any signal, when not set). */
+export function minReportersOf(design: ChannelDesign | null | undefined): number {
+  const n = design?.minReporters
+  return typeof n === 'number' && Number.isInteger(n) && n >= 1 ? n : 1
+}
+
+/** The minimum mean reporter ion S/N of `design` (0, none, when not set). */
+export function minMeanSNOf(design: ChannelDesign | null | undefined): number {
+  const v = design?.minMeanSN
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0
+}
+
+/**
+ * The text of the minimum reporter ions field: an integer from 1 to `channels`, `undefined` if empty (the default),
+ * `null` if not valid.
+ */
+export function parseMinReporters(text: string, channels: number): number | undefined | null {
+  const t = text.trim()
+  if (t === '') return undefined
+  if (!/^\d+$/.test(t)) return null
+  const n = Number(t)
+  return n >= 1 && n <= channels ? n : null
+}
+
+/** The text of the minimum mean S/N field: a number of at least 0 (",5" too), `undefined` if empty, `null` if not valid. */
+export function parseMinMeanSN(text: string): number | undefined | null {
+  const t = text.trim().replace(',', '.')
+  if (t === '') return undefined
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(t)) return null
+  return Number(t)
+}
+
 /** Whether `design` normalizes the channels (the default). */
 export const normalizesChannels = (design: ChannelDesign | null | undefined) => design?.normalize !== false
 
@@ -146,6 +192,8 @@ export function sanitizeChannelDesign(value: unknown): ChannelDesign | undefined
   }
   const design: ChannelDesign = { channels }
   if (typeof value.minPurity === 'number' && value.minPurity >= 0 && value.minPurity <= 1) design.minPurity = value.minPurity
+  if (typeof value.minReporters === 'number' && Number.isInteger(value.minReporters) && value.minReporters >= 1) design.minReporters = value.minReporters
+  if (typeof value.minMeanSN === 'number' && Number.isFinite(value.minMeanSN) && value.minMeanSN >= 0) design.minMeanSN = value.minMeanSN
   if (value.normalize === false) design.normalize = false
   if (value.quantity === 'sn') design.quantity = 'sn'
   return design
@@ -156,6 +204,8 @@ export function hasChannelDesign(design: ChannelDesign | null | undefined): bool
   if (!design) return false
   return (
     design.minPurity !== undefined ||
+    design.minReporters !== undefined ||
+    design.minMeanSN !== undefined ||
     design.normalize === false ||
     design.quantity === 'sn' ||
     design.channels.some((c) => c.condition !== undefined || c.replicate !== undefined || c.reference === true)

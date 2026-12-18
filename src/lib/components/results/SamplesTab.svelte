@@ -8,7 +8,7 @@
   import { Button } from '$lib/components/ui/button'
   import { Switch } from '$lib/components/ui/switch'
   import { lfqOf } from '$lib/results/lfq'
-  import { LOW_PURITY, NO_SIGNAL, quantOf, snUnavailable } from '$lib/results/quant'
+  import { FEW_REPORTERS, LOW_PURITY, LOW_SN, NO_SIGNAL, NO_SN, quantOf, snMissingText, snUnavailable } from '$lib/results/quant'
   import * as Table from '$lib/components/ui/table'
   import { formatCount } from '$lib/results/display'
   import { cutoffText } from '$lib/results/overview'
@@ -40,11 +40,17 @@
     if (!quant) return null
     let lowPurity = 0
     let noSignal = 0
+    let fewReporters = 0
+    let noSN = 0
+    let lowSN = 0
     for (const s of quant.status) {
       if (s === LOW_PURITY) lowPurity++
       else if (s === NO_SIGNAL) noSignal++
+      else if (s === FEW_REPORTERS) fewReporters++
+      else if (s === NO_SN) noSN++
+      else if (s === LOW_SN) lowSN++
     }
-    return { lowPurity, noSignal }
+    return { lowPurity, noSignal, fewReporters, noSN, lowSN }
   })
   const changed = $derived(JSON.stringify(view.channelEdit) !== JSON.stringify(view.result.channels ?? { channels: [] }))
 
@@ -127,7 +133,10 @@
         {formatCount(quant.quantified)} target PSMs within the search’s cutoffs are quantified{quant.quantity === 'sn' ? ' (by the S/N of their reporter ions)' : ''}{#if quantCounts.lowPurity > 0}; {formatCount(
             quantCounts.lowPurity,
           )} have a precursor purity below {quant.minPurity}{/if}{#if quantCounts.noSignal > 0}; {formatCount(quantCounts.noSignal)} have no reporter
-          ion signal{/if}. {quant.plexes.length === 1 ? 'One plex' : `${quant.plexes.length} plexes (${quant.plexes.map((p) => p.label).join(', ')})`}{quant.normalized
+          ion signal{/if}{#if quantCounts.fewReporters > 0}; {formatCount(quantCounts.fewReporters)} have fewer than {quant.minReporters} reporter
+          ions{/if}{#if quantCounts.noSN > 0}; {formatCount(quantCounts.noSN)} have no S/N{/if}{#if quantCounts.lowSN > 0}; {formatCount(
+            quantCounts.lowSN,
+          )} have a mean S/N below {quant.minMeanSN}{/if}. {quant.plexes.length === 1 ? 'One plex' : `${quant.plexes.length} plexes (${quant.plexes.map((p) => p.label).join(', ')})`}{quant.normalized
           ? `, normalized by the median of ${quant.plexes.length === 1 ? `${formatCount(quant.normalizedBy[0])} peptide PSMs` : 'their peptide PSMs'}`
           : ', not normalized'}. The Peptides and Proteins tables and the protein panel show the roll-up; changes apply there at once.
       </p>
@@ -137,7 +146,7 @@
         design={view.channelEdit}
         onField={(channel, field, value) => view.setChannelField(channel, field, value)}
         onOption={(option, value) => view.setChannelOption(option, value)}
-        sn={{ unavailable: snUnavailable(quant) }} />
+        sn={{ unavailable: snUnavailable(quant), missing: snMissingText(quant) }} />
       {#if view.channelsError}
         <p class="text-xs text-destructive" role="alert">{view.channelsError}</p>
       {/if}
