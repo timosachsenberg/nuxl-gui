@@ -272,6 +272,7 @@ fn parameters_are_typed_and_named_as_opennuxl_names_them() {
         "isobaric:isotope_correction": false,
         "isobaric:reporter_mass_shift": 0.003,
         "isobaric:sn_subtract_baseline": false,
+        "isobaric:correction_matrix": ["0/0/0/0.3", "0.1/0/0/0"],
     });
     let args = args_of(&request(&[&i.mzml], &i.fasta, false, params), &out);
     let one = |flag: &str| values_of(&args, flag);
@@ -295,6 +296,11 @@ fn parameters_are_typed_and_named_as_opennuxl_names_them() {
         one("-isobaric:sn_subtract_baseline"),
         strings(&["false"]),
         "the S/N baseline subtraction is a true/false choice"
+    );
+    assert_eq!(
+        one("-isobaric:correction_matrix"),
+        strings(&["0/0/0/0.3", "0.1/0/0/0"]),
+        "the isotope correction matrix: one argument per row"
     );
     assert_eq!(
         one("-peptide:clip_nterm_methionine"),

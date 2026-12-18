@@ -203,11 +203,20 @@
   "name": "isobaric:isotope_correction",
   "value": "true",
   "type": "string",
-  "description": "Correct the reporter ion intensities for the isotopic impurities of the labels, with the default correction matrix of the method.",
+  "description": "Correct the reporter ion intensities for the isotopic impurities of the labels, with the correction matrix of 'isobaric:correction_matrix' (by default the method's).",
   "tags": [],
   "validStrings": [
    "true",
    "false"
+  ]
+ },
+ {
+  "name": "isobaric:correction_matrix",
+  "value": [],
+  "type": "string[]",
+  "description": "Isotope correction matrix of the reagent lot, one row per channel in the order of the method's channels, in the format of the method's 'correction_matrix' (IsobaricAnalyzer), e.g. for TMT 6-plex six rows '<-2>/<-1>/<+1>/<+2>' of the impurities in percent as on the lot's data sheet ('0.0/0.0/8.3/0.3 0.0/0.1/7.8/0.1 ...'; 'NA' for none). For TMT 32-plex and 35-plex, the matrix of the non-deuterated channels. With reporter ions resolved from their 13C/15N neighbours (e.g. TMT 6-plex at high resolution: the +1 13C isotope of 126 is at 127C, not at the 127N measured), only the impurities that fall on a measured channel belong in it. Empty: the method's default matrix.",
+  "tags": [
+   "advanced"
   ]
  },
  {

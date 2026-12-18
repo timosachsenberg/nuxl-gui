@@ -26,6 +26,7 @@ afterEach(() => {
   form.setParam('isobaric:isotope_correction', 'true')
   form.channelDesign = { channels: [] }
   form.setParam('lfq:enabled', 'false')
+  form.setParam('isobaric:correction_matrix', [])
 })
 
 function show() {
@@ -142,5 +143,60 @@ describe('QuantificationCard', () => {
     // without a method the search keeps none
     form.setParam('isobaric:type', 'none')
     expect(form.searchChannelDesign()).toBeUndefined()
+  })
+
+  it('the correction matrix: the method’s default, the lot’s data sheet pasted, resolved reporters, back to the default', () => {
+    form.setParam('isobaric:type', 'tmt6plex')
+    show()
+    const toggle = () => document.querySelector('[data-testid="isotope-matrix-toggle"]') as HTMLButtonElement
+    expect(document.querySelector('[data-testid="isotope-matrix"]')).toBeNull()
+    toggle().click()
+    flushSync()
+    const cell = (label: string) => document.querySelector(`[aria-label="${label}"]`) as HTMLInputElement
+    expect(cell('Channel 126, +1').value).toBe('8.6')
+    expect(form.value('isobaric:correction_matrix')).toEqual([])
+    // the data sheet's rows (lot XH351170), pasted into the first cell
+    const sheet = ['126 0.0 0.0 100% 8.3 0.3', '127N 0.0 0.1 100% 7.8 0.1', '128C 0.0 1.3 100% 5.7 0.1', '129N 0.0 1.5 100% 5.7 0.1', '130C 0.0 3.1 100% 3.6 0.0', '131 0.1 2.9 100% 3.8 0.0']
+    const paste = new Event('paste', { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown }
+    paste.clipboardData = { getData: () => sheet.join('\n') }
+    cell('Channel 126, -2').dispatchEvent(paste)
+    flushSync()
+    expect(form.value('isobaric:correction_matrix')).toEqual(['0/0/8.3/0.3', '0/0.1/7.8/0.1', '0/1.3/5.7/0.1', '0/1.5/5.7/0.1', '0/3.1/3.6/0', '0.1/2.9/3.8/0'])
+    expect(document.getElementById('isotope-correction-hint')?.textContent).toContain('your correction matrix')
+    // a value typed on the way ('5.') stays as typed; an invalid one is marked, the last valid matrix stays
+    const c = cell('Channel 128, +1')
+    c.value = '5.'
+    c.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    expect(cell('Channel 128, +1').value).toBe('5.')
+    c.value = 'x'
+    c.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    expect(document.querySelector('[data-testid="isotope-matrix-invalid"]')).not.toBeNull()
+    expect((form.value('isobaric:correction_matrix') as string[])[2]).toBe('0/1.3/5/0.1')
+    c.value = '5.7'
+    c.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    // resolved reporters: the ±1 columns to 0
+    ;[...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Resolved reporters'))!.click()
+    flushSync()
+    expect(form.value('isobaric:correction_matrix')).toEqual(['0/0/0/0.3', '0/0/0/0.1', '0/0/0/0.1', '0/0/0/0.1', '0/0/0/0', '0.1/0/0/0'])
+    // back to the default
+    ;[...document.querySelectorAll('button')].find((b) => b.textContent === 'Method default')!.click()
+    flushSync()
+    expect(form.value('isobaric:correction_matrix')).toEqual([])
+    expect(cell('Channel 126, +1').value).toBe('8.6')
+  })
+
+  it('no matrix to edit without isotope correction, nor for TMTpro 32-plex', () => {
+    form.setParam('isobaric:type', 'tmt6plex')
+    form.setParam('isobaric:isotope_correction', 'false')
+    show()
+    expect(document.querySelector('[data-testid="isotope-matrix-toggle"]')).toBeNull()
+    unmount(shown!)
+    form.setParam('isobaric:isotope_correction', 'true')
+    form.setParam('isobaric:type', 'tmt32plex')
+    show()
+    expect(document.querySelector('[data-testid="isotope-matrix-toggle"]')).toBeNull()
   })
 })
