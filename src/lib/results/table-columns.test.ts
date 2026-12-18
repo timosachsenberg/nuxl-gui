@@ -130,7 +130,7 @@ describe('reporter ion columns (isobaric quantification)', () => {
     expect(ids(columnSpecs(model(), 'psms')).filter((id) => id.startsWith('reporter') || id === 'reporterPurity')).toEqual([])
   })
 
-  it('one column per channel after the q-value, grouped; the purity optional and hidden at first', () => {
+  it('one column per channel after the q-value, grouped; the purity, reporter ions and quantification status shown at first', () => {
     const m = withReporters()
     const specs = columnSpecs(m, 'psms')
     const list = ids(specs)
@@ -140,8 +140,15 @@ describe('reporter ion columns (isobaric quantification)', () => {
       ['126', 'Reporter ions', 'reporter:126', ['reporter:126']],
       ['127N', 'Reporter ions', 'reporter:127N', ['reporter:127N']],
     ])
-    expect(defaultHidden(specs, m)).toContain('reporterPurity')
-    expect(defaultHidden(specs, m)).not.toContain('reporter:126')
+    expect(list.slice(list.indexOf('reporterPurity'), list.indexOf('reporterPurity') + 3)).toEqual(['reporterPurity', 'reporterCount', 'quantStatus'])
+    for (const id of ['reporterPurity', 'reporterCount', 'quantStatus', 'reporter:126']) expect(defaultHidden(specs, m)).not.toContain(id)
+    expect(csvColumns(visibleSpecs(specs, []))).toEqual(expect.arrayContaining(['reporterPurity', 'reporterCount', 'quantStatus']))
+    // the values: the channels with an intensity above 0; why the roll-up does (not) use the PSM
+    expect(columnDef(m, 'psms', 'reporterCount')!.number!(m, 0, undefined as never)).toBe(0) // 0 and NaN
+    expect(columnDef(m, 'psms', 'reporterCount')!.number!(m, 1, undefined as never)).toBe(2)
+    expect(columnDef(m, 'psms', 'quantStatus')!.csv!(m, 0, undefined as never)).toBe('no signal')
+    expect(columnDef(m, 'psms', 'quantStatus')!.csv!(m, 1, undefined as never)).toBe('yes')
+    expect(list).not.toContain('reporterMeanSN') // without S/N
     // "reporters" hides all channels
     expect(ids(visibleSpecs(specs, ['reporters'])).some((id) => id.startsWith('reporter:'))).toBe(false)
     expect(csvColumns(visibleSpecs(specs, []))).toContain('reporter:127N')
@@ -184,6 +191,9 @@ describe('reporter ion columns (isobaric quantification)', () => {
     expect(list.slice(list.indexOf('qValue'), list.indexOf('qValue') + 6)).toEqual([
       'qValue', 'reporter:126', 'reporter:127N', 'reporterSN:126', 'reporterSN:127N', 'reporterPurity',
     ])
+    expect(list.slice(list.indexOf('reporterPurity'), list.indexOf('reporterPurity') + 4)).toEqual(['reporterPurity', 'reporterCount', 'reporterMeanSN', 'quantStatus'])
+    expect(columnDef(m, 'psms', 'reporterMeanSN')!.number!(m, 0, undefined as never)).toBeNaN() // unknown
+    expect(columnDef(m, 'psms', 'reporterMeanSN')!.number!(m, 1, undefined as never)).toBe(1.25) // (1 + 1.5) / 2
     const sn = specs.filter((s) => s.id.startsWith('reporterSN:'))
     expect(sn.map((s) => [s.header, s.group, s.sortKey, s.csv, s.optional])).toEqual([
       ['126', 'Reporter S/N', 'reporterSN:126', ['reporterSN:126'], undefined],
@@ -191,8 +201,12 @@ describe('reporter ion columns (isobaric quantification)', () => {
     ])
     expect(defaultHidden(specs, m).some((id) => id.startsWith('reporterSN'))).toBe(false)
     // "reporterSN" hides the S/N columns, not the intensities; "reporters" the intensities, not the S/N
-    expect(ids(visibleSpecs(specs, ['reporterSN'])).filter((id) => id.startsWith('reporter'))).toEqual(['reporter:126', 'reporter:127N', 'reporterPurity'])
-    expect(ids(visibleSpecs(specs, ['reporters'])).filter((id) => id.startsWith('reporter'))).toEqual(['reporterSN:126', 'reporterSN:127N', 'reporterPurity'])
+    expect(ids(visibleSpecs(specs, ['reporterSN'])).filter((id) => id.startsWith('reporter'))).toEqual([
+      'reporter:126', 'reporter:127N', 'reporterPurity', 'reporterCount', 'reporterMeanSN',
+    ])
+    expect(ids(visibleSpecs(specs, ['reporters'])).filter((id) => id.startsWith('reporter'))).toEqual([
+      'reporterSN:126', 'reporterSN:127N', 'reporterPurity', 'reporterCount', 'reporterMeanSN',
+    ])
     expect(csvColumns(visibleSpecs(specs, []))).toEqual(expect.arrayContaining(['reporter:127N', 'reporterSN:126', 'reporterSN:127N']))
   })
 

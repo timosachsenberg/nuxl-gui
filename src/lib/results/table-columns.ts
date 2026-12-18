@@ -259,7 +259,28 @@ export function columnSpecs(m: ResultModel, level: Level): ColumnSpec[] {
     ...reporterSpecs(m),
     ...reporterSNSpecs(m),
     ...(m.tables.psms.xl.reporterChannels.length > 0
-      ? [col('reporterPurity', 'Purity', 70, 'right', { optional: 'hidden', title: 'Precursor purity of the spectrum: the share of the precursor in its isolation window (isobaric quantification)' })]
+      ? [
+          col('reporterPurity', 'Purity', 70, 'right', {
+            optional: 'shown',
+            title: 'Precursor purity of the spectrum: the share of the precursor in its isolation window (isobaric quantification)',
+          }),
+          col('reporterCount', 'Reporters', 82, 'right', {
+            optional: 'shown',
+            title: 'Reporter ions of the spectrum: its channels with an intensity above 0',
+          }),
+          ...(hasReporterSN(m.tables.psms.xl)
+            ? [
+                col('reporterMeanSN', 'Mean S/N', 82, 'right', {
+                  optional: 'shown',
+                  title: 'Mean reporter ion S/N over all channels (0 for a channel without a reporter ion). “–”: the spectrum has no S/N (no noise sampled by the instrument at the reporter ions)',
+                }),
+              ]
+            : []),
+          col('quantStatus', 'Quant.', 96, 'left', {
+            optional: 'shown',
+            title: 'Whether the roll-up of the Peptides and Proteins tables uses the PSM (“yes”), else why not: not counted (a decoy, beyond the search’s cutoffs), no signal, low purity, few reporters, no S/N, low S/N (the Samples tab’s reporter channel options)',
+          }),
+        ]
       : []),
     ...(m.tables.psms.xl.lfq
       ? [

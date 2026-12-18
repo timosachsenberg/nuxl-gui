@@ -3,7 +3,7 @@
 // system's dialog, drag and drop, the example), never read by the page: the shim's `inspect_files`
 // gives their sizes and counts.
 
-import { hasChannelDesign, withChannelField, type ChannelDesign, type ChannelInput } from '../design/channels'
+import { hasChannelDesign, withChannelField, type ChannelDesign, type ChannelInput, type ChannelOption } from '../design/channels'
 import { resolveDesign, type DesignInput } from '../design/model'
 import type { DesignFields, DesignUpdate } from '../design/paste'
 import { errorText, exampleFiles, inspectFiles, type FileFacts, type InputFile } from '../desktop'
@@ -432,7 +432,7 @@ class SearchForm {
   }
 
   /** Sets an option of the roll-up (`undefined`: the default). */
-  setChannelOption(option: 'minPurity' | 'normalize' | 'quantity', value: ChannelDesign['minPurity' | 'normalize' | 'quantity']) {
+  setChannelOption(option: ChannelOption, value: ChannelDesign[ChannelOption]) {
     const next: ChannelDesign = { ...this.channelDesign }
     if (value === undefined) delete next[option]
     else (next as Record<string, unknown>)[option] = value

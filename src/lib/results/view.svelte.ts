@@ -3,7 +3,7 @@
 // rows of a level are derived from these: the table cells, the sort order and the CSV all read the
 // same filter state (the same cutoffs: one for the peptide PSMs, one for the cross-links). Kept outside the view, so that it survives a visit to New search.
 
-import { readChannels, withChannelField, writeChannels, type ChannelDesign, type ChannelInput } from '../design/channels'
+import { readChannels, withChannelField, writeChannels, type ChannelDesign, type ChannelInput, type ChannelOption } from '../design/channels'
 import { channelsStoreFor, curationStoreFor } from '../desktop'
 import { formatPercent, formatQ } from '../format/fdr'
 import { displaySettings } from '../format/settings.svelte'
@@ -303,7 +303,7 @@ export class ResultsView {
   }
 
   /** Sets an option of the roll-up (`undefined`: the default). */
-  setChannelOption(option: 'minPurity' | 'normalize' | 'quantity', value: ChannelDesign['minPurity' | 'normalize' | 'quantity']): void {
+  setChannelOption(option: ChannelOption, value: ChannelDesign[ChannelOption]): void {
     const next: ChannelDesign = { ...this.channelEdit }
     if (value === undefined) delete next[option]
     else (next as Record<string, unknown>)[option] = value

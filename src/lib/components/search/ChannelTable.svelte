@@ -1,8 +1,8 @@
 <script lang="ts">
   // The channel table of an isobaric quantification: per reporter channel its Condition, Replicate and whether it is a
-  // reference channel (pool, bridge), and below it the roll-up's options (minimum precursor purity, median
-  // normalization; in the Samples tab also the quantity, intensities or S/N, which only the search's results can tell
-  // to be there). New search's Quantification card and the results' Samples tab show it; one assignment holds for
+  // reference channel (pool, bridge), and below it the roll-up's options (minimum precursor purity, reporter ions and
+  // mean S/N, median normalization; in the Samples tab also the quantity, intensities or S/N, which only the search's
+  // results can tell to be there). New search's Quantification card and the results' Samples tab show it; one assignment holds for
   // every plex. Empty replicates are numbered within their condition (grey); a channel without a condition is a sample
   // of its own. Pasting several lines into a Condition or Replicate cell fills the cells below, as from a spreadsheet
   // column.
@@ -13,17 +13,18 @@
     DEFAULT_MIN_PURITY,
     minPurityOf,
     normalizesChannels,
+    parseMinMeanSN,
     parseMinPurity,
+    parseMinReporters,
     quantityOf,
     resolveChannels,
     type ChannelDesign,
     type ChannelInput,
+    type ChannelOption,
   } from '$lib/design/channels'
   import { parsePositiveInt } from '$lib/design/model'
   import { cn } from '$lib/utils'
   import DesignCell from './DesignCell.svelte'
-
-  type ChannelOption = 'minPurity' | 'normalize' | 'quantity'
 
   let {
     channels,
@@ -42,9 +43,10 @@
     onOption: (option: ChannelOption, value: ChannelDesign[ChannelOption]) => void
     /**
      * The choice of the quantity (after the search): whether the roll-up can use the reporter ions' S/N, and why not
-     * (`unavailable`); none: not offered (before the search).
+     * (`unavailable`), and the PSMs without an S/N (`missing`, a sentence; null: none); none: not offered (before the
+     * search).
      */
-    sn?: { unavailable: string | null }
+    sn?: { unavailable: string | null; missing?: string | null }
   } = $props()
 
   const resolved = $derived(resolveChannels(channels, design))
@@ -55,6 +57,12 @@
   const useSN = $derived(sn !== undefined && sn.unavailable === null && quantityOf(design) === 'sn')
   let purityText = $state<string | null>(null)
   const purityInvalid = $derived(purityText !== null && parseMinPurity(purityText) === null)
+  let reportersText = $state<string | null>(null)
+  const reportersInvalid = $derived(reportersText !== null && parseMinReporters(reportersText, channels.length) === null)
+  let snText = $state<string | null>(null)
+  const snInvalid = $derived(snText !== null && parseMinMeanSN(snText) === null)
+  const field =
+    'h-7 w-16 rounded-[5px] border border-input bg-background px-2 text-[13px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30'
 
   // several lines pasted into a cell: the cell and the ones below it, as a spreadsheet does
   function paste(event: ClipboardEvent) {
@@ -148,10 +156,7 @@
         autocomplete="off"
         aria-invalid={purityInvalid}
         title={purityInvalid ? 'A number from 0 to 1' : 'PSMs whose precursor purity is below are not quantified (0: all)'}
-        class={cn(
-          'h-7 w-16 rounded-[5px] border border-input bg-background px-2 text-[13px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30',
-          purityInvalid && 'border-destructive bg-destructive/5',
-        )}
+        class={cn(field, purityInvalid && 'border-destructive bg-destructive/5')}
         placeholder={String(DEFAULT_MIN_PURITY)}
         value={purityText ?? (design.minPurity === undefined ? '' : String(purity))}
         oninput={(e) => {
@@ -161,6 +166,52 @@
         }}
         onblur={() => {
           if (!purityInvalid) purityText = null
+        }} />
+    </div>
+    <div class="flex items-center gap-2">
+      <Label for="{id}-reporters" class="text-xs font-normal">Minimum reporter ions</Label>
+      <input
+        id="{id}-reporters"
+        type="text"
+        inputmode="numeric"
+        autocomplete="off"
+        aria-invalid={reportersInvalid}
+        title={reportersInvalid
+          ? `A whole number from 1 to ${channels.length}`
+          : 'PSMs with fewer reporter ions (channels with a signal) are not quantified (empty: 1, any signal)'}
+        class={cn(field, reportersInvalid && 'border-destructive bg-destructive/5')}
+        placeholder="1"
+        value={reportersText ?? (design.minReporters === undefined ? '' : String(design.minReporters))}
+        oninput={(e) => {
+          reportersText = e.currentTarget.value
+          const n = parseMinReporters(reportersText, channels.length)
+          if (n !== null) onOption('minReporters', n)
+        }}
+        onblur={() => {
+          if (!reportersInvalid) reportersText = null
+        }} />
+    </div>
+    <div class="flex items-center gap-2">
+      <Label for="{id}-min-sn" class="text-xs font-normal">Minimum mean S/N</Label>
+      <input
+        id="{id}-min-sn"
+        type="text"
+        inputmode="decimal"
+        autocomplete="off"
+        aria-invalid={snInvalid}
+        title={snInvalid
+          ? 'A number of at least 0'
+          : 'PSMs whose mean reporter ion S/N (over all channels) is below are not quantified, nor those without an S/N; applies to searches with reporter ion S/N (empty: none)'}
+        class={cn(field, snInvalid && 'border-destructive bg-destructive/5')}
+        placeholder="none"
+        value={snText ?? (design.minMeanSN === undefined ? '' : String(design.minMeanSN))}
+        oninput={(e) => {
+          snText = e.currentTarget.value
+          const v = parseMinMeanSN(snText)
+          if (v !== null) onOption('minMeanSN', v)
+        }}
+        onblur={() => {
+          if (!snInvalid) snText = null
         }} />
     </div>
     <div class="flex items-center gap-2">
@@ -187,5 +238,7 @@
   </div>
   {#if sn && sn.unavailable !== null}
     <p id="{id}-sn-hint" class="text-xs text-muted-foreground" data-testid="sn-unavailable">{sn.unavailable}</p>
+  {:else if sn && sn.missing}
+    <p class="text-xs text-muted-foreground" data-testid="sn-missing">{sn.missing}</p>
   {/if}
 </div>

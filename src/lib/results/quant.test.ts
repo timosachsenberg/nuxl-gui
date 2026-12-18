@@ -4,7 +4,26 @@ import { input } from '../design/fixtures'
 import { resolveDesign } from '../design/model'
 import { buildModel } from './model'
 import { crossLinkedSites } from './protein'
-import { LOW_PURITY, NO_SIGNAL, NOT_COUNTED, normalizedIntensity, psmRelative, QUANTIFIED, quantityName, quantOf, rollupOf, snUnavailable, statusText } from './quant'
+import {
+  FEW_REPORTERS,
+  LOW_PURITY,
+  LOW_SN,
+  meanReporterSN,
+  NO_SIGNAL,
+  NO_SN,
+  NOT_COUNTED,
+  normalizedIntensity,
+  psmRelative,
+  QUANTIFIED,
+  quantityName,
+  quantOf,
+  reporterCount,
+  rollupOf,
+  snMissingText,
+  snUnavailable,
+  statusText,
+  statusWord,
+} from './quant'
 import { makeTables, type PsmSpec } from './synthetic'
 import { columnSpecs } from './table-columns'
 
@@ -180,19 +199,53 @@ describe('the roll-up of the reporter ions', () => {
     expect(statusText(lq, 7)).toBe('Not quantified: the spectrum has no reporter ion S/N above 0.')
   })
 
-  it('no S/N for the roll-up when a quantified PSM has none, or the search has none: the intensities, and why', () => {
-    // PSM 0 (quantified) without S/N; PSM 6 (beyond the cutoff) without one does not count
+  it('sums the S/N also when some PSMs have none: those are not quantified; the intensities when the search has none', () => {
+    // PSM 0 (quantified by its intensities) without S/N; PSM 6 (beyond the cutoff) without one does not count
     const someSN = PSMS.map((p, i) => (p.reporters && i !== 0 && i !== 6 ? { ...p, sn: p.reporters.map((v) => v / 10) } : p))
+    const byIntensity = quantOf(model({ channels: [], normalize: false }, someSN))!
+    expect([byIntensity.quantity, byIntensity.snAvailable, byIntensity.snMissing]).toEqual(['intensity', true, 1])
+    expect(byIntensity.status[0]).toBe(QUANTIFIED) // summing the intensities, the S/N does not matter
+    near(byIntensity.peptide.sum.subarray(0, 4), [200, 400, 600, 800])
+    expect(snMissingText(byIntensity)).toMatch(/^One PSM has a reporter signal but no S\/N .*summing the S\/N or a minimum mean S\/N leaves them out\.$/)
     const q = quantOf(model({ channels: [], normalize: false, quantity: 'sn' }, someSN))!
-    expect([q.quantity, q.snAvailable, q.snMissing]).toEqual(['intensity', false, 1])
-    near(q.peptide.sum.subarray(0, 4), [200, 400, 600, 800])
-    expect(snUnavailable(q)).toMatch(/^One quantified PSM has no S\/N/)
-    // without PSM 0 every quantified PSM has one
-    expect(quantOf(model({ channels: [], normalize: false, quantity: 'sn' }, someSN.slice(1)))!.quantity).toBe('sn')
+    expect([q.quantity, q.snAvailable, q.snMissing]).toEqual(['sn', true, 1])
+    expect(q.status[0]).toBe(NO_SN)
+    expect([statusWord(q, 0), statusText(q, 0)]).toEqual(['no S/N', 'Not quantified: the spectrum has no reporter ion S/N (no noise sampled by the instrument).'])
+    expect(q.quantified).toBe(byIntensity.quantified - 1)
+    near(q.peptide.sum.subarray(0, 4), [10, 20, 30, 40]) // PSM 1 alone
+    expect(snUnavailable(q)).toBeNull()
+    expect(snMissingText(q)).toMatch(/: they are not quantified\.$/)
     // a search without S/N
     const none = quantOf(model({ channels: [], normalize: false, quantity: 'sn' }))!
     expect([none.quantity, none.snAvailable, none.snMissing]).toEqual(['intensity', false, 0])
     expect(snUnavailable(none)).toMatch(/^The search has no reporter ion S\/N/)
+    expect(snMissingText(none)).toBeNull()
+  })
+
+  it('a minimum of reporter ions and of the mean S/N', () => {
+    // PSM 9: one reporter ion of four; PSM 10: two, with a low S/N; PSM 0 without S/N
+    const psms: PsmSpec[] = [
+      ...PSMS.map((p, i) => (p.reporters && i !== 0 ? { ...p, sn: p.reporters.map((v) => v / 10) } : p)),
+      { peptide: 3, reporters: [500, 0, 0, 0], sn: [50, 0, 0, 0], purity: 1 },
+      { peptide: 3, reporters: [30, 30, 0, 0], sn: [3, 3, 0, 0], purity: 1 },
+    ]
+    expect([reporterCount(model({ channels: [] }, psms), 9), reporterCount(model({ channels: [] }, psms), 10)]).toEqual([1, 2])
+    // mean over all four channels, 0 for those without a reporter ion; NaN without S/N
+    const m = model({ channels: [] }, psms)
+    expect([meanReporterSN(m, 9), meanReporterSN(m, 10), meanReporterSN(m, 0)]).toEqual([12.5, 1.5, NaN])
+    const plain = quantOf(model({ channels: [], normalize: false }, psms))!
+    expect([plain.status[9], plain.status[10], plain.status[0]]).toEqual([QUANTIFIED, QUANTIFIED, QUANTIFIED])
+    const two = quantOf(model({ channels: [], normalize: false, minReporters: 2 }, psms))!
+    expect([two.status[9], two.status[10], two.minReporters]).toEqual([FEW_REPORTERS, QUANTIFIED, 2])
+    expect([statusWord(two, 9), statusText(two, 9)]).toEqual(['few reporters', 'Not quantified: fewer than 2 reporter ions.'])
+    // a minimum mean S/N: below it, or without an S/N, not quantified (the intensities are still what is summed)
+    const sn = quantOf(model({ channels: [], normalize: false, minMeanSN: 2 }, psms))!
+    expect([sn.quantity, sn.status[9], sn.status[10], sn.status[0], sn.minMeanSN]).toEqual(['intensity', QUANTIFIED, LOW_SN, NO_SN, 2])
+    expect([statusWord(sn, 10), statusText(sn, 10)]).toEqual(['low S/N', 'Not quantified: its mean reporter ion S/N is below 2.'])
+    near(sn.peptide.sum.subarray(0, 4), [100, 200, 300, 400]) // PSM 1 alone
+    // a search without S/N has no S/N minimum
+    expect(quantOf(model({ channels: [], normalize: false, minMeanSN: 2 }))!.minMeanSN).toBe(0)
+    expect(quantOf(model({ channels: [], normalize: false, minMeanSN: 2 }))!.status[0]).toBe(QUANTIFIED)
   })
 
   it('a search without reporter ions has no roll-up', () => {

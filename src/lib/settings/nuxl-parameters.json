@@ -203,8 +203,30 @@
   "name": "isobaric:isotope_correction",
   "value": "true",
   "type": "string",
-  "description": "Correct the reporter ion intensities for the isotopic impurities of the labels, with the default correction matrix of the method.",
+  "description": "Correct the reporter ion intensities for the isotopic impurities of the labels, with the correction matrix of 'isobaric:correction_matrix' (by default the method's).",
   "tags": [],
+  "validStrings": [
+   "true",
+   "false"
+  ]
+ },
+ {
+  "name": "isobaric:correction_matrix",
+  "value": [],
+  "type": "string[]",
+  "description": "Isotope correction matrix of the reagent lot, one row per channel in the order of the method's channels, in the format of the method's 'correction_matrix' (IsobaricAnalyzer), e.g. for TMT 6-plex six rows '<-2>/<-1>/<+1>/<+2>' of the impurities in percent as on the lot's data sheet ('0.0/0.0/8.3/0.3 0.0/0.1/7.8/0.1 ...'; 'NA' for none). For TMT 32-plex and 35-plex, the matrix of the non-deuterated channels. Give all impurities of the data sheet, also for reporter ions resolved from their 13C partners (see 'isobaric:resolved_reporters'). Empty: the method's default matrix.",
+  "tags": [
+   "advanced"
+  ]
+ },
+ {
+  "name": "isobaric:resolved_reporters",
+  "value": "false",
+  "type": "string",
+  "description": "TMT 6-plex only: the reporter ions are resolved from their C/N partners (e.g. at the resolution of an Orbitrap, TurboTMT: 126 + 13C is 127C at 127.1311, 6.3 mTh from the 127N measured). The isotope correction then takes the -1 and +1 (mostly one 13C) impurities from each label's own channel but adds them to no other channel; with 'false' they add to the next channels, as with reporter ions of nominal mass. The -2 and +2 impurities land on measured channels either way. Sets the method's 'reporter_resolution' to 'resolved' (IsobaricAnalyzer); the same as 'tmt10plex' with the matrix rows on 126, 127N, 128C, 129N, 130C and 131.",
+  "tags": [
+   "advanced"
+  ],
   "validStrings": [
    "true",
    "false"

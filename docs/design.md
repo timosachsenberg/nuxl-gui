@@ -227,12 +227,21 @@ The reading of the spectra is the reader's load, whichever it is: `loading mzML`
 - isobaric quantification (`isobaric:type`, the search form's Quantification card, which also offers the label's
   fixed modifications): OpenNuXL annotates every hit with the reporter ion intensities of its spectrum
   (`isobaric_intensity_<channel>`; of its MS3 spectrum for SPS-MS3 data; isotope corrected unless
-  `isobaric:isotope_correction` is off; not normalized) and the precursor purity (`isobaric_purity`). The reader
+  `isobaric:isotope_correction` is off, with the method's default matrix or `isobaric:correction_matrix`, the
+  impurities of the user's reagent lot: the Quantification card's matrix editor, `IsotopeMatrix.svelte` and
+  `settings/isobaric-matrix.ts`, starting from the defaults that `scripts/isobaric-matrices.mjs` reads from the pinned
+  OpenMS sources into `settings/isobaric-matrices.json`, and a data sheet's rows pasted into a cell; TMTpro 32/35-plex
+  not, their matrix has a deuterated part; the option is emptied when the method changes; for TMT 6-plex the card's
+  "Resolved reporter ions", `isobaric:resolved_reporters`: the ±1 impurities come off a label's own channel but add to
+  no other, as they land on 13C partners the 6-plex does not measure; zeroing them in the matrix would also keep them
+  on the label's channel, every channel 7-8 % low; not normalized) and the precursor purity (`isobaric_purity`). The reader
   keeps the channels of the search in the order of the labels (`126`, `127N`, `127C`, ...; `reporters.ts`) in
   `xl.reporterChannels`, the intensities row-major in `xl.reporterIntensity` (NaN: the spectrum was not quantified)
   and the purity in `xl.reporterPurity`. The PSM table has one column per channel (`reporter:<channel>`, grouped under
-  "Reporter ions", hidden together from the Columns menu) and the purity (hidden at first); the CSV export writes
-  them. Spectra with the noise the instrument sampled (Thermo Orbitrap: a `.raw` read natively, or mzML converted with
+  "Reporter ions", hidden together from the Columns menu), the purity (`reporterPurity`), the reporter ions (`reporterCount`:
+  the channels with an intensity above 0), with S/N their mean S/N (`reporterMeanSN`, over all channels, 0 for a channel
+  without a reporter ion; NaN without S/N) and whether the roll-up uses the PSM (`quantStatus`, "Quant.": "yes", else
+  why not: the QuantStatus as a word, `statusWord`); the CSV export writes them. Spectra with the noise the instrument sampled (Thermo Orbitrap: a `.raw` read natively, or mzML converted with
   the noise arrays) also give every hit the signal-to-noise ratio of each reporter ion (`isobaric_sn_<channel>`,
   isotope corrected like the intensities; (I − B) / N with the sampled baseline B, or I / N with the advanced
   `isobaric:sn_subtract_baseline` false, which the shim lets through); spectra without get none (unknown, never 0).
@@ -241,7 +250,8 @@ The reading of the spectra is the reader's load, whichever it is: `loading mzML`
   intensities (`reporterSN:<channel>`, grouped under "Reporter S/N", shown at first, hidden together from the Columns
   menu's "Reporter ion S/N"; in the CSV "Reporter 126 S/N");
 - the channel design (`design/channels.ts`): per channel its condition, replicate (numbered per condition where left
-  empty) and whether it is a reference, the minimum precursor purity (0.5), whether to normalize (on) and the quantity
+  empty) and whether it is a reference, the minimum precursor purity (0.5), the minimum reporter ions (`minReporters`; 1,
+  any signal), the minimum mean S/N (`minMeanSN`; none), whether to normalize (on) and the quantity
   (`quantity: 'sn'`: the reporter ions' S/N; missing: their intensities). The search
   form's Quantification card has the channel table (`ChannelTable.svelte`, the channels of `isobaric:type`,
   `settings/isobaric.ts`; a pasted column fills the cells below); the search keeps it in `search.json`
@@ -254,10 +264,13 @@ The reading of the spectra is the reader's load, whichever it is: `loading mzML`
 - the roll-up (`results/quant.ts`, computed once per model; the model is built anew when the channel design changes):
   a plex is a sample's fraction group, its columns its channels (`reporter:126` with one plex, else
   `reporter:<plex>/126`). The quantity is the reporter ion intensities, or their S/N when the design asks for it and
-  every PSM quantified by its intensities has one (`Quant.snAvailable`; else the intensities, and the switch is
-  disabled with the reason, `snUnavailable`: the search has no S/N, or how many quantified PSMs have none); everything
-  below is the same for either (`Quant.values`). Quantified are the target PSMs within the cutoffs with a signal (a
-  value above 0) and a purity at least the minimum (no purity: counted). Normalization: per plex and channel the median log2 intensity of the quantified
+  the search has S/N (`Quant.snAvailable`; else the intensities, and the switch is disabled with the reason,
+  `snUnavailable`); everything below is the same for either (`Quant.values`). Quantified are the target PSMs within
+  the cutoffs with a signal (a value above 0), a purity at least the minimum (no purity: counted), at least the
+  minimum of reporter ions and, where the roll-up needs an S/N (it sums the S/N, or has a minimum mean S/N), an S/N
+  and a mean S/N at least the minimum (`QuantStatus`: `NOT_COUNTED`, `NO_SIGNAL`, `LOW_PURITY`, `FEW_REPORTERS`,
+  `NO_SN`, `LOW_SN`, checked in this order; a PSM without an S/N is "no S/N", not "no signal"). `Quant.snMissing`
+  counts the PSMs that the intensities would quantify but have no S/N (`snMissingText`, under the channel table). Normalization: per plex and channel the median log2 intensity of the quantified
   peptide PSMs (no cross-link, no contaminant), each channel scaled to the mean of its plex' medians. Sums of the
   normalized intensities per Peptides row (a cross-link peptide with each adduct a row), per protein (its peptides
   without cross-link, each once) and per cross-linked site (`CrossLinkedSite.rows`); shown relative to the mean of the

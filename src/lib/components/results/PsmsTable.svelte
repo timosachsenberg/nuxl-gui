@@ -11,6 +11,7 @@
   import { siteName } from '$lib/results/columns'
   import { ACCEPTED, MARK_NAMES, REJECTED } from '$lib/results/curation'
   import { psmSite } from '$lib/results/positions'
+  import { meanReporterSN, quantOf, reporterCount, statusText, statusWord } from '$lib/results/quant'
   import { reporterChannelOf, reporterSNChannelOf } from '$lib/results/reporters'
   import { NO_FRACTION, baseName, psmFractionNumber } from '$lib/results/model'
   import { formatIntensity, formatQCompact, formatQValue, formatScore, formatSN, spectrumLabel } from '$lib/results/display'
@@ -154,6 +155,19 @@
         return { cell: (i) => formatIntensity(xl.lfqIntensity[i]), placeholder: (i) => xl.lfqIntensity[i] !== xl.lfqIntensity[i] }
       case 'reporterPurity':
         return { cell: (i) => fixed(xl.reporterPurity[i], 2), placeholder: (i) => xl.reporterPurity[i] !== xl.reporterPurity[i] }
+      case 'reporterCount':
+        return { cell: (i) => String(reporterCount(m, i)) }
+      case 'reporterMeanSN':
+        return { cell: (i) => formatSN(meanReporterSN(m, i)), placeholder: (i) => meanReporterSN(m, i) !== meanReporterSN(m, i) }
+      case 'quantStatus': {
+        const q = quantOf(m)
+        if (!q) return { cell: () => '' }
+        return {
+          cell: (i) => statusWord(q, i),
+          cellTitle: (i) => statusText(q, i) ?? 'Quantified: the roll-up uses its reporter ions.',
+          placeholder: (i) => q.status[i] !== 0,
+        }
+      }
       default: {
         // the reporter ion intensity of a channel ("reporter:<channel>")
         const c = xl.reporterChannels.indexOf(reporterChannelOf(id) ?? '')

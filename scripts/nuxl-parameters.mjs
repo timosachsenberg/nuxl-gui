@@ -52,6 +52,8 @@ const ALLOWED = [
   'report:xl_fdr_groups',
   'isobaric:type',
   'isobaric:isotope_correction',
+  'isobaric:correction_matrix',
+  'isobaric:resolved_reporters',
   'isobaric:reporter_mass_shift',
   'isobaric:min_reporter_intensity',
   'isobaric:sn_subtract_baseline',
