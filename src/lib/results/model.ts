@@ -103,7 +103,7 @@ export type ResultModel = {
     bestXlPeptideQ: Float64Array
     /** Per peptide: the proteins it maps to (views of `tables.peptides.protein`). */
     proteins: Uint32Array[]
-    /** Per peptide: 1 if it maps only to contaminants (`CON__` accessions). */
+    /** Per peptide: 1 if it maps to contaminants (`CON__` accessions) and, besides decoys, to nothing else. */
     contaminant: Uint8Array
     /** Per peptide: the mass of its adduct (Da, from its PSMs); NaN: none. */
     adductMass: Float64Array
@@ -484,9 +484,16 @@ export function buildModel(
     const from = refOffsets[k]
     const to = refOffsets[k + 1]
     pepProteins[k] = pt.protein.subarray(from, to)
-    let all = to > from
-    for (let r = from; r < to && all; r++) all = proContaminant[pt.protein[r]] === 1
-    pepContaminant[k] = all ? 1 : 0
+    // a contaminant: its target proteins are all contaminants (a decoy it also maps to, e.g. the reversed sequence of
+    // a yeast protein that a keratin peptide happens to match, does not make it a target peptide of its own)
+    let any = false
+    let all = true
+    for (let r = from; r < to && all; r++) {
+      const p = pt.protein[r]
+      if (proContaminant[p]) any = true
+      else if (!pr.decoy[p]) all = false
+    }
+    pepContaminant[k] = any && all ? 1 : 0
   }
 
   // proteins -> their peptide references (CSR)

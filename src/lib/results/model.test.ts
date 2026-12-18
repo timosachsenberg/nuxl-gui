@@ -144,6 +144,29 @@ describe('buildModel', () => {
     expect(m.protein.coverage[0]).toBe(1)
   })
 
+  it('a peptide of contaminants and decoys only is a contaminant', () => {
+    // IGLGGR of a user's search: CON__sp|K1C9_HUMAN| and DECOY_sp|P40514|YIG7_YEAST; the filter hid neither protein
+    // but let the peptide (a target: it maps to a target protein) and its PSMs through
+    const tables = makeTables({
+      files: ['a.mzML'],
+      proteins: [
+        { accession: 'CON__sp|P35527|K1C9_HUMAN', sequence: 'IGLGGRPEPTIDEK' },
+        { accession: 'DECOY_sp|P40514|YIG7_YEAST', sequence: 'KIGLGGR', decoy: true },
+        { accession: 'sp|P00001|ONE_YEAST', sequence: 'PEPTIDEK' },
+        { accession: 'DECOY_sp|P00002|TWO_YEAST', sequence: 'KEDITPEP', decoy: true },
+      ],
+      peptides: [
+        { sequence: 'IGLGGR', proteins: [0, 1] }, // contaminant and decoy
+        { sequence: 'PEPTIDEK', proteins: [0, 2] }, // contaminant and target
+        { sequence: 'KEDITPEP', proteins: [3], decoy: true }, // decoy only
+      ],
+      psms: [{ peptide: 0 }, { peptide: 1 }, { peptide: 2 }],
+    })
+    const m = buildModel(tables, resolveDesign([input('a.mzML', { condition: 'A' })]), { showTechReplicates: false, ...cutoffs })
+    expect(Array.from(m.protein.contaminant)).toEqual([1, 0, 0, 0])
+    expect(Array.from(m.peptide.contaminant)).toEqual([1, 0, 0])
+  })
+
   it('counts only the PSMs within the search FDR', () => {
     const m = buildModel(sampleTables(), sampleDesign(), { showTechReplicates: false, psmFdr: 0.01, proteinFdr: 0.01 })
     expect(m.psmFdr).toBe(0.01)
