@@ -27,7 +27,8 @@ afterEach(() => {
   form.channelDesign = { channels: [] }
   form.setParam('lfq:enabled', 'false')
   form.setParam('isobaric:correction_matrix', [])
-  form.setParam('isobaric:resolved_reporters', 'false')
+  form.setParam('isobaric:reporter_resolution', 'nominal')
+  form.setParam('isobaric:reporter_mass_shift', 0.002)
 })
 
 function show() {
@@ -205,10 +206,18 @@ describe('QuantificationCard', () => {
     show()
     const toggle = () => document.getElementById('resolved-reporters') as HTMLButtonElement | null
     expect(toggle()!.getAttribute('aria-checked')).toBe('false')
-    expect(document.getElementById('resolved-reporters-hint')?.textContent).toContain('13C partners')
+    expect(document.getElementById('resolved-reporters-hint')?.textContent).toContain('C/N partners')
     toggle()!.click()
     flushSync()
-    expect(form.value('isobaric:resolved_reporters')).toBe('true')
+    expect(form.value('isobaric:reporter_resolution')).toBe('resolved')
+    expect(document.getElementById('resolved-reporters-shift')).toBeNull()
+    // a reporter m/z tolerance that reaches the C/N partners: OpenNuXL would stop
+    form.setParam('isobaric:reporter_mass_shift', 0.01)
+    flushSync()
+    expect(document.getElementById('resolved-reporters-shift')?.textContent).toContain('at most')
+    form.setParam('isobaric:reporter_mass_shift', 0.003)
+    flushSync()
+    expect(document.getElementById('resolved-reporters-shift')).toBeNull()
     // not without isotope correction
     form.setParam('isobaric:isotope_correction', 'false')
     flushSync()
