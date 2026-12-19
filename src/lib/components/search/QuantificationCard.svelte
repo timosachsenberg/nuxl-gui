@@ -112,10 +112,10 @@
                 <div class="min-w-0">
                   <Label for="resolved-reporters" class="text-xs font-semibold">Resolved reporter ions</Label>
                   <p id="resolved-reporters-hint" class="text-xs text-muted-foreground">
-                    For Orbitrap reporter scans at 15k or more at m/z 200 (also SPS-MS3, TurboTMT), where 127N is apart from 127C:
-                    the ±1 impurities (mostly one 13C) of a label land on C/N partners the 6-plex does not measure. They still come
-                    off the label's own channel, but not off the next channels. Leave it off for ion trap reporter scans or 7.5k
-                    or less.
+                    For Orbitrap reporter scans from about 10k at m/z 200 (7,500 at m/z 400 is 10.6k at m/z 200; also SPS-MS3,
+                    TurboTMT): the ±1 impurities (mostly one 13C) of a label land on C/N partners the 6-plex does not measure. They
+                    still come off the label's own channel, but not off the next channels. Leave it off for ion trap reporter scans
+                    or below about 8k.
                   </p>
                   {#if shiftTooWide}
                     <p id="resolved-reporters-shift" class="text-xs text-destructive">

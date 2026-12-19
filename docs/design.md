@@ -234,7 +234,7 @@ The reading of the spectra is the reader's load, whichever it is: `loading mzML`
   not, their matrix has a deuterated part; the option is emptied when the method changes; for TMT 6-plex the card's
   "Resolved reporter ions", `isobaric:reporter_resolution` "resolved" (the TMT 6-plex method's `reporter_resolution`):
   the ±1 impurities come off a label's own channel but add to no other, as they land on C/N partners the 6-plex does
-  not measure (Orbitrap reporter scans at 15k or more at m/z 200; not for ion trap or 7.5k or less); zeroing them in
+  not measure (Orbitrap reporter scans from about 10k at m/z 200; not for ion trap or below about 8k); zeroing them in
   the matrix would also keep them on the label's channel, every channel 7-8 % low; with a reporter m/z tolerance of at
   most 0.003 Th, which the card warns about and OpenNuXL checks at the start; not normalized) and the precursor purity (`isobaric_purity`). The reader
   keeps the channels of the search in the order of the labels (`126`, `127N`, `127C`, ...; `reporters.ts`) in
