@@ -26,6 +26,9 @@ afterEach(() => {
   form.setParam('isobaric:isotope_correction', 'true')
   form.channelDesign = { channels: [] }
   form.setParam('lfq:enabled', 'false')
+  form.setParam('isobaric:correction_matrix', [])
+  form.setParam('isobaric:reporter_resolution', 'nominal')
+  form.setParam('isobaric:reporter_mass_shift', 0.002)
 })
 
 function show() {
@@ -142,5 +145,124 @@ describe('QuantificationCard', () => {
     // without a method the search keeps none
     form.setParam('isobaric:type', 'none')
     expect(form.searchChannelDesign()).toBeUndefined()
+  })
+
+  it('the correction matrix: the method’s default, the lot’s data sheet pasted, back to the default', () => {
+    form.setParam('isobaric:type', 'tmt6plex')
+    show()
+    const toggle = () => document.querySelector('[data-testid="isotope-matrix-toggle"]') as HTMLButtonElement
+    expect(document.querySelector('[data-testid="isotope-matrix"]')).toBeNull()
+    toggle().click()
+    flushSync()
+    const cell = (label: string) => document.querySelector(`[aria-label="${label}"]`) as HTMLInputElement
+    expect(cell('Channel 126, +1').value).toBe('8.6')
+    expect(form.value('isobaric:correction_matrix')).toEqual([])
+    // the data sheet's rows (lot XH351170), pasted into the first cell
+    const sheet = ['126 0.0 0.0 100% 8.3 0.3', '127N 0.0 0.1 100% 7.8 0.1', '128C 0.0 1.3 100% 5.7 0.1', '129N 0.0 1.5 100% 5.7 0.1', '130C 0.0 3.1 100% 3.6 0.0', '131 0.1 2.9 100% 3.8 0.0']
+    const paste = new Event('paste', { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown }
+    paste.clipboardData = { getData: () => sheet.join('\n') }
+    cell('Channel 126, -2').dispatchEvent(paste)
+    flushSync()
+    expect(form.value('isobaric:correction_matrix')).toEqual(['0/0/8.3/0.3', '0/0.1/7.8/0.1', '0/1.3/5.7/0.1', '0/1.5/5.7/0.1', '0/3.1/3.6/0', '0.1/2.9/3.8/0'])
+    expect(document.getElementById('isotope-correction-hint')?.textContent).toContain('your correction matrix')
+    // a value typed on the way ('5.') stays as typed; an invalid one is marked, the last valid matrix stays
+    const c = cell('Channel 128, +1')
+    c.value = '5.'
+    c.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    expect(cell('Channel 128, +1').value).toBe('5.')
+    c.value = 'x'
+    c.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    expect(document.querySelector('[data-testid="isotope-matrix-invalid"]')).not.toBeNull()
+    expect((form.value('isobaric:correction_matrix') as string[])[2]).toBe('0/1.3/5/0.1')
+    c.value = '5.7'
+    c.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    expect(document.querySelector('[data-testid="isotope-matrix-invalid"]')).toBeNull()
+    // a channel whose impurities sum to more than 100 % (OpenNuXL rejects it): marked, the last valid matrix stays
+    const minus1 = cell('Channel 128, -1')
+    minus1.value = '95'
+    minus1.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    expect(document.querySelector('[data-testid="isotope-matrix-invalid"]')?.textContent).toContain('more than 100 %')
+    expect(cell('Channel 128, +1').getAttribute('aria-invalid')).toBe('true')
+    expect((form.value('isobaric:correction_matrix') as string[])[2]).toBe('0/1.3/5.7/0.1')
+    minus1.value = '1.3'
+    minus1.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    expect(document.querySelector('[data-testid="isotope-matrix-invalid"]')).toBeNull()
+    // the ±1 impurities stay in the matrix for resolved reporter ions too: that is a switch of its own
+    expect([...document.querySelectorAll('button')].some((b) => b.textContent?.startsWith('Resolved reporters'))).toBe(false)
+    // back to the default
+    ;[...document.querySelectorAll('button')].find((b) => b.textContent === 'Method default')!.click()
+    flushSync()
+    expect(form.value('isobaric:correction_matrix')).toEqual([])
+    expect(cell('Channel 126, +1').value).toBe('8.6')
+  })
+
+  it('resolved reporter ions: a switch for TMT 6-plex with isotope correction', () => {
+    form.setParam('isobaric:type', 'tmt6plex')
+    show()
+    const toggle = () => document.getElementById('resolved-reporters') as HTMLButtonElement | null
+    expect(toggle()!.getAttribute('aria-checked')).toBe('false')
+    expect(document.getElementById('resolved-reporters-hint')?.textContent).toContain('C/N partners')
+    toggle()!.click()
+    flushSync()
+    expect(form.value('isobaric:reporter_resolution')).toBe('resolved')
+    expect(document.getElementById('resolved-reporters-shift')).toBeNull()
+    // a reporter m/z tolerance that reaches the C/N partners: OpenNuXL would stop
+    form.setParam('isobaric:reporter_mass_shift', 0.01)
+    flushSync()
+    expect(document.getElementById('resolved-reporters-shift')?.textContent).toContain('at most')
+    form.setParam('isobaric:reporter_mass_shift', 0.003)
+    flushSync()
+    expect(document.getElementById('resolved-reporters-shift')).toBeNull()
+    // not without isotope correction
+    form.setParam('isobaric:isotope_correction', 'false')
+    flushSync()
+    expect(toggle()).toBeNull()
+    form.setParam('isobaric:isotope_correction', 'true')
+    flushSync()
+    expect(toggle()!.getAttribute('aria-checked')).toBe('true')
+    // not for another method (OpenNuXL takes it for TMT 6-plex only)
+    form.setParam('isobaric:type', 'tmt10plex')
+    flushSync()
+    expect(toggle()).toBeNull()
+  })
+
+  it('a method change in the form itself (All parameters) clears what belongs to the method before', () => {
+    form.setParam('isobaric:type', 'tmt6plex')
+    form.setParam('isobaric:correction_matrix', ['0/0/8.3/0.3', '0/0.1/7.8/0.1', '0/1.3/5.7/0.1', '0/1.5/5.7/0.1', '0/3.1/3.6/0', '0.1/2.9/3.8/0'])
+    form.setParam('isobaric:reporter_resolution', 'resolved')
+    form.setChannelOption('minReporters', 6)
+    // the same method again changes nothing
+    form.setParam('isobaric:type', 'tmt6plex')
+    expect((form.value('isobaric:correction_matrix') as string[]).length).toBe(6)
+    expect(form.value('isobaric:reporter_resolution')).toBe('resolved')
+    // TMT 10-plex: the 6-plex matrix and resolved reporter ions go; 6 of 10 reporter ions can still be asked for
+    form.setParam('isobaric:type', 'tmt10plex')
+    expect(form.value('isobaric:correction_matrix')).toEqual([])
+    expect(form.value('isobaric:reporter_resolution')).toBe('nominal')
+    expect(form.channelDesign.minReporters).toBe(6)
+    // 12 of 18, then iTRAQ 4-plex: more than its channels, back to the default (any signal)
+    form.setParam('isobaric:type', 'tmt18plex')
+    form.setChannelOption('minReporters', 12)
+    form.setParam('isobaric:type', 'none')
+    expect(form.channelDesign.minReporters).toBe(12)
+    form.setParam('isobaric:type', 'itraq4plex')
+    expect(form.channelDesign.minReporters).toBeUndefined()
+  })
+
+  it('no matrix to edit without isotope correction, nor for TMTpro 32-plex', () => {
+    form.setParam('isobaric:type', 'tmt6plex')
+    form.setParam('isobaric:isotope_correction', 'false')
+    show()
+    expect(document.querySelector('[data-testid="isotope-matrix-toggle"]')).toBeNull()
+    unmount(shown!)
+    form.setParam('isobaric:isotope_correction', 'true')
+    form.setParam('isobaric:type', 'tmt32plex')
+    show()
+    expect(document.querySelector('[data-testid="isotope-matrix-toggle"]')).toBeNull()
   })
 })

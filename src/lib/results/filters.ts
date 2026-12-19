@@ -244,7 +244,7 @@ function peptideMask(m: ResultModel, f: FilterState): Uint8Array {
  * - Peptides: `text` (sequence, ProForma, accessions of the proteins as shown), `maxQ` (`maxXlQ` for a cross-link)
  *   on the best PSM's q-value (limited by `psmFdr` / `xlFdr`; also on the best peptide-level q-value of its PSMs of
  *   the peptide's kind: at `maxQ` for a peptide, at the search's `xlPeptideFdr` for a cross-link), `hideContaminants`
- *   (peptides that map only to contaminants), `showDecoys`, `proteinFilter`, `kind`, `adduct`, `nucleotide`.
+ *   (peptides whose target proteins are all contaminants), `showDecoys`, `proteinFilter`, `kind`, `adduct`, `nucleotide`.
  * - PSMs: `text`, `hideContaminants` and `adduct` through the peptide, `maxQ` (`maxXlQ` for a cross-link; PSM
  *   q-value, limited by `psmFdr` / `xlFdr`), `showDecoys`, `proteinFilter`, `peptideFilter`, `kind`, `nucleotide`, `curation` (the
  *   marks of `ResultModel.curation`), `fraction` and `file` (the PSM's file).

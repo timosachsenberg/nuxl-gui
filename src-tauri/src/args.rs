@@ -114,6 +114,8 @@ pub const PARAMETERS: &[(&str, Kind)] = &[
     ("report:xl_fdr_groups", Choice),
     ("isobaric:type", Choice),
     ("isobaric:isotope_correction", Choice),
+    ("isobaric:correction_matrix", List),
+    ("isobaric:reporter_resolution", Choice),
     ("isobaric:reporter_mass_shift", Float),
     ("isobaric:min_reporter_intensity", Float),
     ("isobaric:sn_subtract_baseline", Choice),

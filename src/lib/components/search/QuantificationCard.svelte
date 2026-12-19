@@ -1,6 +1,9 @@
 <script lang="ts">
   // Quantification: isobaric labels (OpenNuXL's `isobaric:type`, TMT or iTRAQ) and the isotope correction
-  // (`isobaric:isotope_correction`). OpenNuXL annotates each PSM with the reporter ion intensities of its spectrum
+  // (`isobaric:isotope_correction`) with its matrix (`isobaric:correction_matrix`, IsotopeMatrix: the method's default
+  // or the lot's; emptied when the method changes) and, for TMT 6-plex, resolved reporter ions
+  // (`isobaric:reporter_resolution` "resolved": the ±1 impurities lost to unmeasured C/N partners; back to "nominal"
+  // when the method changes to another; needs a reporter m/z tolerance of at most 0.003 Th). OpenNuXL annotates each PSM with the reporter ion intensities of its spectrum
   // (of its MS3 spectrum for SPS-MS3 data), which the PSM table shows per channel. Choosing a method sets only that:
   // the label's modifications are the user's search settings. The card shows how each is in the search (fixed or
   // variable) and adds those in neither list as fixed, never a fixed copy of a variable one (a label on lysine is
@@ -16,12 +19,18 @@
   import { Switch } from '$lib/components/ui/switch'
   import { searchForm as form } from '$lib/search/form.svelte'
   import { isobaricChannels, labelUses } from '$lib/settings/isobaric'
+  import { CORRECTION_MATRIX, defaultMatrix } from '$lib/settings/isobaric-matrix'
   import { choiceLabel } from '$lib/settings/labels'
   import ChannelTable from './ChannelTable.svelte'
   import ChoiceSelect from './ChoiceSelect.svelte'
+  import IsotopeMatrix from './IsotopeMatrix.svelte'
 
   const TYPE = 'isobaric:type'
   const CORRECTION = 'isobaric:isotope_correction'
+  const RESOLVED = 'isobaric:reporter_resolution'
+  const MASS_SHIFT = 'isobaric:reporter_mass_shift'
+  /** The widest reporter m/z tolerance with resolved reporter ions (OpenNuXL refuses a wider one: C/N partners). */
+  const RESOLVED_MAX_SHIFT = 0.003
   const LFQ = 'lfq:enabled'
 
   const type = $derived(String(form.value(TYPE)))
@@ -34,6 +43,15 @@
   const missing = $derived(uses.filter((u) => u.use === 'missing').map((u) => u.modification))
   const channels = $derived(isobaricChannels(type))
   const lfq = $derived(String(form.value(LFQ)) === 'true')
+  const matrix = $derived(form.value<string[]>(CORRECTION_MATRIX) ?? [])
+  /** Resolved reporter ions can be chosen: TMT 6-plex, and the pinned OpenNuXL has the option. */
+  const resolvedOffered = $derived(type === 'tmt6plex' && form.entry(RESOLVED) !== undefined)
+  const resolved = $derived(String(form.value(RESOLVED)) === 'resolved')
+  const massShift = $derived(Number(form.value(MASS_SHIFT)))
+  const shiftTooWide = $derived(resolved && massShift > RESOLVED_MAX_SHIFT + 1e-12)
+  /** The matrix can be edited: the pinned OpenNuXL has the option, and the app has the method's default. */
+  const matrixOffered = $derived(form.entry(CORRECTION_MATRIX) !== undefined && defaultMatrix(type) !== null)
+  let editMatrix = $state(false)
 
   function addLabels() {
     form.setParam('modifications:fixed', [...fixed, ...missing])
@@ -70,9 +88,51 @@
           <div class="min-w-0">
             <Label for="isotope-correction" class="text-[13px] font-semibold">Isotope correction</Label>
             <p id="isotope-correction-hint" class="mt-0.5 text-xs text-muted-foreground">
-              Corrects the intensities for the isotopic impurities of the labels (the method's default correction matrix).
+              Corrects the intensities for the isotopic impurities of the labels, with {matrix.length > 0
+                ? 'your correction matrix'
+                : "the method's default correction matrix"}.
             </p>
+            {#if resolvedOffered && correction}
+              <div class="mt-2 flex items-start gap-2">
+                <Switch
+                  id="resolved-reporters"
+                  size="sm"
+                  class="mt-0.5"
+                  checked={resolved}
+                  onCheckedChange={(on) => form.setParam(RESOLVED, on ? 'resolved' : 'nominal')}
+                  aria-describedby="resolved-reporters-hint" />
+                <div class="min-w-0">
+                  <Label for="resolved-reporters" class="text-xs font-semibold">Resolved reporter ions</Label>
+                  <p id="resolved-reporters-hint" class="text-xs text-muted-foreground">
+                    For Orbitrap reporter scans from about 10k at m/z 200 (7,500 at m/z 400 is 10.6k at m/z 200; also SPS-MS3,
+                    TurboTMT): the ±1 impurities (mostly one 13C) of a label land on C/N partners the 6-plex does not measure. They
+                    still come off the label's own channel, but not off the next channels. Leave it off for ion trap reporter scans
+                    or below about 8k.
+                  </p>
+                  {#if shiftTooWide}
+                    <p id="resolved-reporters-shift" class="text-xs text-destructive">
+                      The reporter m/z tolerance ({massShift} Th, "All parameters") reaches the C/N partners: at most
+                      {RESOLVED_MAX_SHIFT} Th with resolved reporter ions, or OpenNuXL stops at the start.
+                    </p>
+                  {/if}
+                </div>
+              </div>
+            {/if}
+            {#if matrixOffered && correction}
+              <Button
+                variant="outline"
+                size="sm"
+                class="mt-1.5 h-7 px-2.5 text-xs"
+                aria-expanded={editMatrix}
+                data-testid="isotope-matrix-toggle"
+                onclick={() => (editMatrix = !editMatrix)}>{editMatrix ? 'Hide the matrix' : 'Correction matrix (your lot)'}</Button>
+            {/if}
           </div>
+        </div>
+      {/if}
+      {#if type !== 'none' && matrixOffered && correction && editMatrix}
+        <div class="md:col-span-2">
+          <IsotopeMatrix {type} {channels} value={matrix} onChange={(rows) => form.setParam(CORRECTION_MATRIX, rows)} />
         </div>
       {/if}
       {#if form.entry(LFQ)}

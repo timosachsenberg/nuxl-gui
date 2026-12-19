@@ -3,9 +3,13 @@ import { ISOBARIC_CHANNELS, ISOBARIC_LABELS, isobaricChannels } from '../setting
 import {
   DEFAULT_MIN_PURITY,
   hasChannelDesign,
+  minMeanSNOf,
   minPurityOf,
+  minReportersOf,
   normalizesChannels,
+  parseMinMeanSN,
   parseMinPurity,
+  parseMinReporters,
   quantityOf,
   readChannels,
   resolveChannels,
@@ -90,6 +94,25 @@ describe('the channel design', () => {
     expect(parseMinPurity('75 %')).toBe(0.75)
     expect(parseMinPurity('0')).toBe(0)
     for (const bad of ['1.5', '-0.1', 'abc', '120%', '0.5.1']) expect(parseMinPurity(bad), bad).toBeNull()
+  })
+
+  it('reads the minimum reporter ions and mean S/N fields', () => {
+    expect(parseMinReporters('', 6)).toBeUndefined()
+    expect(parseMinReporters(' 4 ', 6)).toBe(4)
+    for (const bad of ['0', '7', '2.5', '-1', 'x']) expect(parseMinReporters(bad, 6), bad).toBeNull()
+    expect(parseMinMeanSN('')).toBeUndefined()
+    expect(parseMinMeanSN('10')).toBe(10)
+    expect(parseMinMeanSN(',5')).toBe(0.5)
+    expect(parseMinMeanSN('0')).toBe(0)
+    for (const bad of ['-1', 'abc', '1.2.3']) expect(parseMinMeanSN(bad), bad).toBeNull()
+    // the defaults: any signal, no S/N minimum
+    expect([minReportersOf(null), minMeanSNOf(null)]).toEqual([1, 0])
+    expect([minReportersOf({ channels: [], minReporters: 3 }), minMeanSNOf({ channels: [], minMeanSN: 10 })]).toEqual([3, 10])
+    expect(hasChannelDesign({ channels: [], minReporters: 3 })).toBe(true)
+    expect(hasChannelDesign({ channels: [], minMeanSN: 0 })).toBe(true)
+    // kept when valid
+    expect(sanitizeChannelDesign({ channels: [], minReporters: 3, minMeanSN: 10 })).toEqual({ channels: [], minReporters: 3, minMeanSN: 10 })
+    expect(sanitizeChannelDesign({ channels: [], minReporters: 0.5, minMeanSN: -1 })).toEqual({ channels: [] })
   })
 
   it('writes and reads channels.json', () => {

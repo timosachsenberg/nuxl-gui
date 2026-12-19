@@ -178,7 +178,7 @@ Quantification card sets and the PSM table shows; a reporter peak counts only fo
 `lfq_intensity`, `lfq_precursor` and `lfq_feature` on the quantified hits), and OpenMS#11081: Unimod 17:02:2026
 (UnimodXMLHandler skips the b/c/x/z-type-ion records and reads a terminal site with position "Anywhere" as a terminal
 modification; `scripts/chemistry-table.mjs` and `scripts/unimod-table.mjs` do the same).
-The current pin (develop `b6a13d6`) adds OpenMS#11246: OpenNuXL's reporter ion signal-to-noise ratios: with
+Develop `b6a13d6` added OpenMS#11246: OpenNuXL's reporter ion signal-to-noise ratios: with
 `isobaric:type`, every hit of a spectrum that carries the noise the instrument sampled (Thermo Orbitrap: a `.raw`, which
 OpenNuXL then reads natively with its noise arrays, or an mzML converted with them) gets `isobaric_sn_<channel>`, one
 per channel, isotope corrected like the intensities; spectra without usable noise data get none (unknown, never 0).
@@ -188,6 +188,12 @@ the S/N per channel, and the Samples tab's channel table can roll up the S/N ins
 develop's Percolator fixes (OpenMS#11234, #11238, #11239, #11245) and the PSM FDR that skips identifications without
 hits (OpenMS#11223), which OpenNuXL's in-process rescoring and FDR use. CI checks the commit out of OpenMS/OpenMS; it never
 builds from local state.
+The current pin (develop `4da5be2`, the merge of OpenMS#11288) adds `isobaric:correction_matrix` (the isotope
+correction matrix of the user's reagent lot, which the Quantification card's matrix editor sets) and
+`isobaric:reporter_resolution` (`nominal` | `resolved`, TMT 6-plex; the card's switch "Resolved reporter ions", which
+needs `isobaric:reporter_mass_shift` at most 0.003 Th); OpenNuXL checks both at the start. `nuxl-parameters.json` and
+`isobaric-matrices.json` are generated from it. It also brings develop's FalseDiscoveryRate fixes (OpenMS#11280,
+#11282: per-run and per-charge FDRs convert only their own hits), which no OpenNuXL test result changed.
 
 ## Bundling OpenNuXL
 
