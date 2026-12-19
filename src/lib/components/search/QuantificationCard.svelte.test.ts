@@ -231,6 +231,29 @@ describe('QuantificationCard', () => {
     expect(toggle()).toBeNull()
   })
 
+  it('a method change in the form itself (All parameters) clears what belongs to the method before', () => {
+    form.setParam('isobaric:type', 'tmt6plex')
+    form.setParam('isobaric:correction_matrix', ['0/0/8.3/0.3', '0/0.1/7.8/0.1', '0/1.3/5.7/0.1', '0/1.5/5.7/0.1', '0/3.1/3.6/0', '0.1/2.9/3.8/0'])
+    form.setParam('isobaric:reporter_resolution', 'resolved')
+    form.setChannelOption('minReporters', 6)
+    // the same method again changes nothing
+    form.setParam('isobaric:type', 'tmt6plex')
+    expect((form.value('isobaric:correction_matrix') as string[]).length).toBe(6)
+    expect(form.value('isobaric:reporter_resolution')).toBe('resolved')
+    // TMT 10-plex: the 6-plex matrix and resolved reporter ions go; 6 of 10 reporter ions can still be asked for
+    form.setParam('isobaric:type', 'tmt10plex')
+    expect(form.value('isobaric:correction_matrix')).toEqual([])
+    expect(form.value('isobaric:reporter_resolution')).toBe('nominal')
+    expect(form.channelDesign.minReporters).toBe(6)
+    // 12 of 18, then iTRAQ 4-plex: more than its channels, back to the default (any signal)
+    form.setParam('isobaric:type', 'tmt18plex')
+    form.setChannelOption('minReporters', 12)
+    form.setParam('isobaric:type', 'none')
+    expect(form.channelDesign.minReporters).toBe(12)
+    form.setParam('isobaric:type', 'itraq4plex')
+    expect(form.channelDesign.minReporters).toBeUndefined()
+  })
+
   it('no matrix to edit without isotope correction, nor for TMTpro 32-plex', () => {
     form.setParam('isobaric:type', 'tmt6plex')
     form.setParam('isobaric:isotope_correction', 'false')

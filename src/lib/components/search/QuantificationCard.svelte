@@ -53,14 +53,6 @@
   const matrixOffered = $derived(form.entry(CORRECTION_MATRIX) !== undefined && defaultMatrix(type) !== null)
   let editMatrix = $state(false)
 
-  function setType(v: string) {
-    form.setParam(TYPE, v)
-    // a matrix is the reagents' of one method
-    if (form.entry(CORRECTION_MATRIX) && matrix.length > 0) form.setParam(CORRECTION_MATRIX, [])
-    // OpenNuXL takes resolved reporter ions for TMT 6-plex only
-    if (v !== 'tmt6plex' && form.entry(RESOLVED) && resolved) form.setParam(RESOLVED, 'nominal')
-  }
-
   function addLabels() {
     form.setParam('modifications:fixed', [...fixed, ...missing])
   }
@@ -74,7 +66,7 @@
     <div class="grid grid-cols-1 gap-x-6 gap-y-3 py-2.5 md:grid-cols-2">
       <div class="min-w-0">
         <Label for="isobaric-type" class="text-[13px] font-semibold">Isobaric labels</Label>
-        <ChoiceSelect id="isobaric-type" class="mt-1.5" value={type} {options} onChange={setType} />
+        <ChoiceSelect id="isobaric-type" class="mt-1.5" value={type} {options} onChange={(v) => form.setParam(TYPE, v)} />
         <p id="isobaric-hint" class="mt-1 text-xs text-muted-foreground">
           {#if type === 'none'}
             For TMT or iTRAQ labelled samples: the reporter ion intensities of each PSM, in the PSM table.

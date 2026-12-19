@@ -231,7 +231,9 @@ The reading of the spectra is the reader's load, whichever it is: `loading mzML`
   impurities of the user's reagent lot: the Quantification card's matrix editor, `IsotopeMatrix.svelte` and
   `settings/isobaric-matrix.ts`, starting from the defaults that `scripts/isobaric-matrices.mjs` reads from the pinned
   OpenMS sources into `settings/isobaric-matrices.json`, and a data sheet's rows pasted into a cell; TMTpro 32/35-plex
-  not, their matrix has a deuterated part; the option is emptied when the method changes; for TMT 6-plex the card's
+  not, their matrix has a deuterated part; the option is emptied when the method changes, as is "resolved" when it is
+  no longer TMT 6-plex and a reporter minimum above the new channel count (the form's `setParam`, so also from All
+  parameters); for TMT 6-plex the card's
   "Resolved reporter ions", `isobaric:reporter_resolution` "resolved" (the TMT 6-plex method's `reporter_resolution`):
   the ±1 impurities come off a label's own channel but add to no other, as they land on C/N partners the 6-plex does
   not measure (Orbitrap reporter scans from about 10k at m/z 200; not for ion trap or below about 8k); zeroing them in

@@ -7,6 +7,7 @@ import { hasChannelDesign, withChannelField, type ChannelDesign, type ChannelInp
 import { resolveDesign, type DesignInput } from '../design/model'
 import type { DesignFields, DesignUpdate } from '../design/paste'
 import { errorText, exampleFiles, inspectFiles, type FileFacts, type InputFile } from '../desktop'
+import { isobaricChannels } from '../settings/isobaric'
 import { NUXL_PARAMETERS } from '../settings/nuxl'
 import { changedParameters, copyValue, copyValues, defaultsOf, sameValue, SEARCH_SETTINGS, type ParamEntry } from '../settings/parameters'
 import { BUILTIN_PRESETS, DEFAULT_PRESET_ID, deletePreset, loadPresets, renamePreset, savePreset, type Preset } from '../settings/presets'
@@ -105,7 +106,7 @@ class SearchForm {
   /**
    * The channel design of an isobaric quantification (the Quantification card): per channel its condition, replicate
    * and whether it is a reference, by channel name. Kept when the method changes (a channel of the same name keeps its
-   * entry) and by Start over, as the settings are.
+   * entry; a minimum of reporter ions above the new method's channels goes) and by Start over, as the settings are.
    */
   channelDesign = $state<ChannelDesign>({ channels: [] })
   /** The design table shows Tech. replicate, Fraction group and Sample. */
@@ -193,7 +194,25 @@ class SearchForm {
   }
 
   setParam(name: string, value: unknown) {
+    const methodChange = name === 'isobaric:type' && String(value) !== String(this.values[name])
     this.overrides[name] = copyValue(value)
+    if (methodChange) this.#leaveMethod(String(value))
+  }
+
+  /**
+   * After a change of the isobaric method (`isobaric:type`), what belongs to the one before goes: the correction matrix
+   * (the reagents' of one method), resolved reporter ions (TMT 6-plex only; OpenNuXL refuses them for another method)
+   * and a minimum of reporter ions above the new method's channel count. Here, not in the Quantification card, so that
+   * All parameters keeps the settings valid too. The rest of the channel design stays (by channel name).
+   */
+  #leaveMethod(type: string) {
+    const matrix = 'isobaric:correction_matrix'
+    if (this.entry(matrix) && ((this.values[matrix] as string[] | undefined)?.length ?? 0) > 0) this.overrides[matrix] = []
+    const resolution = 'isobaric:reporter_resolution'
+    if (type !== 'tmt6plex' && this.entry(resolution) && String(this.values[resolution]) === 'resolved') this.overrides[resolution] = 'nominal'
+    const channels = isobaricChannels(type).length
+    const min = this.channelDesign.minReporters
+    if (channels > 0 && min !== undefined && min > channels) this.setChannelOption('minReporters', undefined)
   }
 
   choosePreset(id: string) {
