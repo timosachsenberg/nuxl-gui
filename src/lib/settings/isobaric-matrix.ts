@@ -47,22 +47,37 @@ export function matrixCells(type: string, rows: readonly string[]): MatrixCells 
   for (const [i, row] of cells.entries()) {
     if (row.length !== d.columns.length) return `Row ${i + 1} of the matrix has ${row.length} values, the method ${d.columns.length}.`
     for (const c of row) if (!isNA(c) && parseCell(c) === null) return `Row ${i + 1} of the matrix has '${c}', not a percentage.`
-    if (rowOver100(row)) return `The impurities of row ${i + 1} of the matrix sum to more than 100 %.`
+    if (rowTooHigh(type, row)) return `The impurities of row ${i + 1} of the matrix ${tooHighText(type)}.`
   }
   return cells
 }
 
 /**
- * Whether the impurities of a row sum to more than 100 %, leaving no share for its own channel (OpenMS rejects such a
- * matrix; exactly 100 % it takes, with the same tolerance for the sum). NA cells and cells that are no percentage count 0.
+ * Whether the data sheets of `type` give the impurities relative to the label's main peak, which they list as 100 %
+ * (TMT, Thermo), rather than as shares of all ions of the label, a row summing to 100 % with the main peak (iTRAQ,
+ * SCIEX). OpenMS reads the matrix that way: for TMT the label keeps 100 / (100 + sum) of its ions.
  */
-export function rowOver100(row: readonly string[]): boolean {
-  return row.reduce((sum, c) => sum + (isNA(c) ? 0 : (parseCell(c) ?? 0)), 0) > 100 + 1e-9
+export const relativeToMainPeak = (type: string) => type.startsWith('tmt')
+
+/**
+ * Whether the impurities of a row are more than OpenMS takes (NA cells and cells that are no percentage count 0):
+ * for TMT 100 % or more, impurities as large as the main peak, the label's largest by definition (e.g. a misplaced
+ * decimal point); for iTRAQ more than 100 %, leaving no share for its own channel (exactly 100 % it takes, with the same
+ * tolerance for the sum).
+ */
+export function rowTooHigh(type: string, row: readonly string[]): boolean {
+  const sum = row.reduce((s, c) => s + (isNA(c) ? 0 : (parseCell(c) ?? 0)), 0)
+  return relativeToMainPeak(type) ? sum >= 100 : sum > 100 + 1e-9
 }
 
-/** Whether `cells` make a matrix OpenNuXL takes: every cell a percentage (or NA), no row over 100 %. */
-export function cellsValid(cells: MatrixCells): boolean {
-  return cells.every((row) => row.every((c) => isNA(c) || parseCell(c) !== null) && !rowOver100(row))
+/** What is wrong with a row that rowTooHigh() refuses, after "the impurities ...". */
+export function tooHighText(type: string): string {
+  return relativeToMainPeak(type) ? 'sum to 100 % or more of the main peak' : 'sum to more than 100 %'
+}
+
+/** Whether `cells` make a matrix of `type` that OpenNuXL takes: every cell a percentage (or NA), no row too high. */
+export function cellsValid(type: string, cells: MatrixCells): boolean {
+  return cells.every((row) => row.every((c) => isNA(c) || parseCell(c) !== null) && !rowTooHigh(type, row))
 }
 
 /** Whether `cells` are the default matrix of `type` (the same numbers). */
