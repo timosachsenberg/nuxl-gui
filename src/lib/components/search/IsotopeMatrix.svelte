@@ -1,7 +1,8 @@
 <script lang="ts">
   // The isotope correction matrix of the Quantification card (OpenNuXL's `isobaric:correction_matrix`): per channel the
   // impurities of its reagent in percent at the method's offsets, as on the data sheet of the lot; starts from the
-  // method's default (settings/isobaric-matrix.ts). A cell takes a number from 0 to 100; the method's impossible cells
+  // method's default (settings/isobaric-matrix.ts). A cell takes a number from 0 to 100, a row's impurities less than its
+  // main peak for TMT (whose data sheets give them relative to it) or at most 100 % for iTRAQ; the method's impossible cells
   // ('NA', TMTpro) show "–". Pasting a block (the data sheet's rows, a spreadsheet) fills the cells to the right and
   // below. "Method default" empties the option. All impurities of the data sheet belong in it, also for TMT 6-plex
   // reporter ions resolved from their 13C partners: that is the Quantification card's "Resolved reporter ions".
@@ -14,7 +15,8 @@
     matrixValue,
     parseCell,
     pasteCells,
-    rowOver100,
+    rowTooHigh,
+    tooHighText,
     type MatrixCells,
   } from '$lib/settings/isobaric-matrix'
   import { cn } from '$lib/utils'
@@ -44,13 +46,13 @@
   let typed = $state<{ key: string; cells: MatrixCells } | null>(null)
   const cells = $derived<MatrixCells | null>(typed && typed.key === key(value) ? typed.cells : typeof read === 'string' ? null : read)
   const custom = $derived(value.length > 0)
-  const invalid = $derived(cells !== null && !cellsValid(cells))
-  /** Some cell is no percentage (else: a row sums to more than 100 %). */
+  const invalid = $derived(cells !== null && !cellsValid(type, cells))
+  /** Some cell is no percentage (else: the impurities of a row are too high, rowTooHigh()). */
   const badCell = $derived(cells !== null && cells.some((row) => row.some((c) => !isNA(c) && parseCell(c) === null)))
 
   /** Shows `next` and, when every cell is valid, makes it the option's value. */
   function set(next: MatrixCells) {
-    const valid = cellsValid(next)
+    const valid = cellsValid(type, next)
     const rows = valid ? matrixValue(type, next) : [...value]
     typed = { key: key(rows), cells: next }
     if (valid) onChange(rows)
@@ -85,7 +87,7 @@
           </thead>
           <tbody>
             {#each cells as row, r (r)}
-              {@const over = rowOver100(row)}
+              {@const over = rowTooHigh(type, row)}
               <tr class="border-b last:border-b-0">
                 <th scope="row" class="px-2.5 py-0.5 text-left font-mono text-[12.5px] font-normal">{channels[r] ?? r + 1}</th>
                 {#each row as cell, c (c)}
@@ -100,7 +102,7 @@
                         autocomplete="off"
                         aria-label="Channel {channels[r] ?? r + 1}, {d.columns[c]}"
                         aria-invalid={invalid}
-                        title={invalid ? (over ? 'The impurities of this channel sum to more than 100 %' : 'A percentage from 0 to 100') : undefined}
+                        title={invalid ? (over ? `The impurities of this channel ${tooHighText(type)}` : 'A percentage from 0 to 100') : undefined}
                         class={cn(
                           'h-7 w-16 rounded-[5px] border border-input bg-background px-2 text-right text-[13px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30',
                           invalid && 'border-destructive bg-destructive/5',
@@ -136,7 +138,7 @@
     </div>
     {#if invalid}
       <p class="text-xs text-destructive" role="alert" data-testid="isotope-matrix-invalid">
-        {badCell ? 'A value is not a percentage from 0 to 100' : 'The impurities of a channel sum to more than 100 %'}: the search uses
+        {badCell ? 'A value is not a percentage from 0 to 100' : `The impurities of a channel ${tooHighText(type)}`}: the search uses
         {custom ? 'the last valid matrix' : 'the method’s default'}.
       </p>
     {/if}

@@ -230,7 +230,9 @@ The reading of the spectra is the reader's load, whichever it is: `loading mzML`
   `isobaric:isotope_correction` is off, with the method's default matrix or `isobaric:correction_matrix`, the
   impurities of the user's reagent lot: the Quantification card's matrix editor, `IsotopeMatrix.svelte` and
   `settings/isobaric-matrix.ts`, starting from the defaults that `scripts/isobaric-matrices.mjs` reads from the pinned
-  OpenMS sources into `settings/isobaric-matrices.json`, and a data sheet's rows pasted into a cell; TMTpro 32/35-plex
+  OpenMS sources into `settings/isobaric-matrices.json`, and a data sheet's rows pasted into a cell (OpenMS reads TMT
+  impurities relative to the main peak, as the data sheets give them, and refuses a row of 100 % or more; iTRAQ ones as
+  shares of all ions, a row of more than 100 % refused: `rowTooHigh()`); TMTpro 32/35-plex
   not, their matrix has a deuterated part; the option is emptied when the method changes, as is "resolved" when it is
   no longer TMT 6-plex and a reporter minimum above the new channel count (the form's `setParam`, so also from All
   parameters); for TMT 6-plex the card's

@@ -188,12 +188,21 @@ the S/N per channel, and the Samples tab's channel table can roll up the S/N ins
 develop's Percolator fixes (OpenMS#11234, #11238, #11239, #11245) and the PSM FDR that skips identifications without
 hits (OpenMS#11223), which OpenNuXL's in-process rescoring and FDR use. CI checks the commit out of OpenMS/OpenMS; it never
 builds from local state.
-The current pin (develop `4da5be2`, the merge of OpenMS#11288) adds `isobaric:correction_matrix` (the isotope
+Develop `4da5be2` (the merge of OpenMS#11288) added `isobaric:correction_matrix` (the isotope
 correction matrix of the user's reagent lot, which the Quantification card's matrix editor sets) and
 `isobaric:reporter_resolution` (`nominal` | `resolved`, TMT 6-plex; the card's switch "Resolved reporter ions", which
-needs `isobaric:reporter_mass_shift` at most 0.003 Th); OpenNuXL checks both at the start. `nuxl-parameters.json` and
-`isobaric-matrices.json` are generated from it. It also brings develop's FalseDiscoveryRate fixes (OpenMS#11280,
-#11282: per-run and per-charge FDRs convert only their own hits), which no OpenNuXL test result changed.
+needs `isobaric:reporter_mass_shift` at most 0.003 Th); OpenNuXL checks both at the start. It also brought develop's
+FalseDiscoveryRate fixes (OpenMS#11280, #11282: per-run and per-charge FDRs convert only their own hits), which no
+OpenNuXL test result changed.
+The current pin (develop `cfb5a70`, the merge of OpenMS#11301) reads the impurities of a TMT correction matrix (all
+plexes) as percentages of the channel's main peak, as the TMT data sheets give them: the corrected share of the main
+peak is 100 / (100 + S) for the row sum S, and a row of 100 % or more is refused (the matrix editor checks the same,
+`rowTooHigh()` of `src/lib/settings/isobaric-matrix.ts`). iTRAQ keeps reading shares of all ions, (100 − S) / 100.
+Before, every method read them as iTRAQ does, which for an impurity sum of 8.6 % gave the main peak 91.4 % instead of
+92.1 %. It also brings develop's reading of the sampled noise through `FileHandler` (OpenMS#11251: OpenNuXL loads the
+noise of a `.raw` or an mzML only with `isobaric:type`) and IDFilter and FalseDiscoveryRate fixes (OpenMS#11277,
+#11302, #11306), which no OpenNuXL test result changed. `nuxl-parameters.json`, `isobaric-matrices.json`,
+`chemistry.json` and `unimod.json`, generated from it, are as they were.
 
 ## Bundling OpenNuXL
 
